@@ -145,6 +145,8 @@ public class AssistClient implements ClientModInitializer {
     });
     private volatile long menuPacketAt;
     private volatile long menuHeldSince;
+    private int heldHash;
+    private int drawnHash;
     private int lastShape;
     private int reportedShape;
     private long shapeSince;
@@ -261,6 +263,7 @@ public class AssistClient implements ClientModInitializer {
         o.addProperty("view_id", System.identityHashCode(GameUtil.currentScreen()));
         client.clickToReport = o;
         client.forceReport = true;
+        if (STATE.running() && client.lag.on()) client.lag.due(true);
         Minecraft.getInstance().execute(() -> {
             if (Minecraft.getInstance().player != null) client.maybeReport();
         });
@@ -284,6 +287,7 @@ public class AssistClient implements ClientModInitializer {
             FLUSH_TIMER.schedule(this::flushWhenQuiet, wait, TimeUnit.NANOSECONDS);
             return;
         }
+        if (STATE.running() && lag.on()) lag.due(false);
         Minecraft.getInstance().execute(() -> {
             flushQueued.set(false);
             if (Minecraft.getInstance().player != null) maybeReport();
@@ -448,7 +452,9 @@ public class AssistClient implements ClientModInitializer {
     private void sendLag(boolean now) {
         if (!lag.on() || !authSent || !socket.connected()) return;
         JsonObject o = lag.take(now);
-        if (o != null) socket.send(o);
+        if (o == null) return;
+        o.addProperty("fps", Minecraft.getInstance().getFps());
+        socket.send(o);
     }
 
     private void checkVersion(Minecraft client) {
@@ -1154,7 +1160,10 @@ public class AssistClient implements ClientModInitializer {
             recheckAt = 0;
             forceReport = true;
         }
-        if (reports.holds(changed, lastShape != reportedShape)) return;
+        if (reports.holds(changed, lastShape != reportedShape)) {
+            noteHeld(changed, hash, Lag.HELD_IN_FLIGHT);
+            return;
+        }
         if (!forceReport && !changed && now - lastTickAt < tickEveryMs) return;
         int context = screenContext();
         Map<Integer, String> names = new HashMap<>();
@@ -1164,7 +1173,10 @@ public class AssistClient implements ClientModInitializer {
         }
         if (!forceReport && changed && context == reportedContext && onlyFillerCame(names)) {
             if (fillerSince == 0) fillerSince = now;
-            if (now - fillerSince < FILLER_HOLD_MS) return;
+            if (now - fillerSince < FILLER_HOLD_MS) {
+                noteHeld(true, hash, Lag.HELD_FILLER);
+                return;
+            }
         }
         JsonObject tick = ScreenReader.tick();
         tick.addProperty("quiet_ms", Math.max(0, now - shapeSince));
@@ -1185,6 +1197,21 @@ public class AssistClient implements ClientModInitializer {
         reportedSlotNames = names;
         fillerSince = 0;
         reports.sent(seq, context);
+    }
+
+    private void noteHeld(boolean changed, int hash, int why) {
+        if (!changed || hash == heldHash || !STATE.running() || !lag.on()) return;
+        heldHash = hash;
+        lag.held(why);
+    }
+
+    public static void stepDrawn(String label) {
+        AssistClient client = instance;
+        if (client == null || !STATE.running() || !client.lag.on()) return;
+        int hash = label == null ? 0 : label.hashCode();
+        if (hash == client.drawnHash) return;
+        client.drawnHash = hash;
+        client.lag.drawn(label);
     }
 
     private boolean onlyFillerCame(Map<Integer, String> names) {
@@ -1466,7 +1493,10 @@ public class AssistClient implements ClientModInitializer {
             case "step" -> {
                 long seq = msg.has("seq") && !msg.get("seq").isJsonNull() ? msg.get("seq").getAsLong() : -1;
                 int answered = reports.context(seq, reportedContext);
-                if (seq >= 0 && STATE.running() && lag.on()) lag.answer(seq);
+                if (seq >= 0 && STATE.running() && lag.on()) {
+                    long arrived = msg.has(AssistSocket.ARRIVED) ? msg.get(AssistSocket.ARRIVED).getAsLong() : 0;
+                    lag.answer(seq, arrived > 0 ? System.currentTimeMillis() - arrived : 0);
+                }
                 if (reports.stale(seq)) {
                     if (!discardStep && STATE.running() && seq > aheadSeq) {
                         notePrefetch(msg, answered, false);

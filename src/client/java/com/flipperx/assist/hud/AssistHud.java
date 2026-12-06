@@ -99,6 +99,7 @@ public final class AssistHud {
             return;
         }
 
+        if (running) AssistClient.stepDrawn(state.step().label());
         ModConfig cfg = ModConfig.get();
         float s = 1f;
         int full = full(g, s);

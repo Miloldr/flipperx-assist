@@ -10,6 +10,11 @@ public final class Lag {
     public static final int SCREEN = 'o';
     public static final int PACKET = 'm';
     public static final int CLICK = 'c';
+    public static final int DUE = 'q';
+    public static final int HELD = 'h';
+    public static final int DRAWN = 'd';
+    public static final int HELD_IN_FLIGHT = 1;
+    public static final int HELD_FILLER = 2;
     public static final int SHOWN_ANSWER = 0;
     public static final int SHOWN_AHEAD = 1;
     public static final int SHOWN_EARLY = 2;
@@ -36,8 +41,20 @@ public final class Lag {
         add(REPORT, seq, 0);
     }
 
-    public void answer(long seq) {
-        add(ANSWER, seq, 0);
+    public void answer(long seq, long queuedMs) {
+        add(ANSWER, seq, Math.max(0, queuedMs));
+    }
+
+    public void due(boolean click) {
+        add(DUE, click ? 1 : 0, 0);
+    }
+
+    public void held(int why) {
+        add(HELD, why, 0);
+    }
+
+    public void drawn(String label) {
+        add(DRAWN, 0, label == null ? 0 : label.hashCode() & 0xFFFF);
     }
 
     public void shown(int how, String label) {

@@ -35,6 +35,16 @@ public class LagCheck {
         JsonObject full = lag.take(false, 5001);
         check(full != null && full.getAsJsonArray("ev").size() == 4 * Lag.MAX_EVENTS, "A full batch goes at once");
 
+        lag.add(Lag.DUE, 7000, 1, 0);
+        lag.add(Lag.HELD, 7001, Lag.HELD_FILLER, 0);
+        lag.add(Lag.DRAWN, 7020, 0, "Click Buy Order".hashCode() & 0xFFFF);
+        lag.add(Lag.ANSWER, 7030, 9, 12);
+        JsonArray more = lag.take(true, 7100).getAsJsonArray("ev");
+        check(more.get(0).getAsString().equals("q") && more.get(2).getAsLong() == 1, "A due report says it came from a click");
+        check(more.get(4).getAsString().equals("h") && more.get(6).getAsLong() == Lag.HELD_FILLER, "A hold says why");
+        check(more.get(8).getAsString().equals("d"), "A drawn step is kept");
+        check(more.get(15).getAsLong() == 12, "An answer keeps its wait for the game thread");
+
         lag.add(Lag.SCREEN, 9000, 0, 0);
         lag.on(false);
         check(lag.take(true, 9001) == null, "Turning it off drops what was kept");

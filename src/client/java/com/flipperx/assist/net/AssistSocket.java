@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 import java.util.zip.Deflater;
 
 public final class AssistSocket {
+    public static final String ARRIVED = "_arrived_ms";
     private static final Gson GSON = new Gson();
     private final URI endpoint;
     private final Consumer<JsonObject> onMessage;
@@ -148,6 +149,7 @@ public final class AssistSocket {
                 partial.setLength(0);
                 try {
                     JsonObject message = GSON.fromJson(whole, JsonObject.class);
+                    if (message != null) message.addProperty(ARRIVED, System.currentTimeMillis());
                     if (message != null) executor.execute(() -> {
                         synchronized (AssistSocket.this) {
                             if (attempt != generation || socket != ws) return;

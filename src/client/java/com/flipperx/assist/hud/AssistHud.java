@@ -14,7 +14,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -32,7 +31,8 @@ public final class AssistHud {
     private static final int ROW_GAP = 6;
     private static final int MIN_WIDTH = 100;
     private static final int TEXT_GAP = 8;
-    private static final int SIGN_HALF = 50;
+    private static final int MENU_W = 176;
+    private static final int MENU_H = 222;
     private static final int GAP = 6;
     private static final int TOP_Y = 8;
 
@@ -181,14 +181,9 @@ public final class AssistHud {
 
         int[] anchor = anchor(g, cfg, manual, width, targetHeight, beside, s);
         float ax = anchor[0] * s, ay = anchor[1] * s;
-        if (Float.isNaN(px) || dragging) {
-            px = ax; py = ay;
-            if (Float.isNaN(ph)) ph = targetHeight;
-        } else {
-            float k = approach(dt, MOVE_TAU_MS);
-            px += (ax - px) * k;
-            py += (ay - py) * k;
-        }
+        px = ax;
+        py = ay;
+        if (Float.isNaN(ph)) ph = targetHeight;
         ph += (targetHeight - ph) * approach(dt, MOVE_TAU_MS);
         if (Math.abs(ph - targetHeight) < 0.5f) ph = targetHeight;
 
@@ -478,20 +473,25 @@ public final class AssistHud {
                 && y < top + acc.bzassist$getImageHeight() && y + height > top;
     }
 
+    private static int[] menuRect(GuiGraphicsExtractor g) {
+        int left = (g.guiWidth() - MENU_W) / 2, top = (g.guiHeight() - MENU_H) / 2;
+        if (GameUtil.shownScreen() instanceof AbstractContainerScreen<?> cs) {
+            AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) cs;
+            int l = acc.bzassist$getLeftPos(), w = acc.bzassist$getImageWidth();
+            if (l < left || l + w > left + MENU_W) {
+                return new int[]{l, acc.bzassist$getTopPos(), w};
+            }
+        }
+        return new int[]{left, top, MENU_W};
+    }
+
     private static int room(GuiGraphicsExtractor g, boolean manual, int full, float s) {
         if (manual) return full;
         int gw = (int) (g.guiWidth() / s);
-        Screen screen = GameUtil.shownScreen();
-        if (screen instanceof AbstractContainerScreen<?> cs) {
-            AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) cs;
-            int left = (int) (acc.bzassist$getLeftPos() / s);
-            int right = (int) Math.ceil((acc.bzassist$getLeftPos() + acc.bzassist$getImageWidth()) / s);
-            return Math.min(full, Math.max(gw - right - GAP - 2, left - GAP - 2));
-        }
-        if (screen instanceof AbstractSignEditScreen) {
-            return Math.min(full, (int) ((g.guiWidth() / 2 - SIGN_HALF) / s) - GAP - 2);
-        }
-        return full;
+        int[] menu = menuRect(g);
+        int left = (int) (menu[0] / s);
+        int right = (int) Math.ceil((menu[0] + menu[2]) / s);
+        return Math.min(full, Math.max(gw - right - GAP - 2, left - GAP - 2));
     }
 
     private static int[] anchor(GuiGraphicsExtractor g, ModConfig cfg, boolean manual, int width, int height,
@@ -499,26 +499,19 @@ public final class AssistHud {
         int gw = (int) (g.guiWidth() / s);
         int maxX = Math.max(0, gw - width);
         int maxY = Math.max(0, (int) (g.guiHeight() / s) - height);
-        int topY = Math.clamp(Math.round((manual || cfg.hudX < 0 ? cfg.hudY : TOP_Y) / s), 0, maxY);
         if (manual) {
-            return new int[]{Math.clamp(Math.round(cfg.hudX / s), 0, maxX), topY};
+            return new int[]{Math.clamp(Math.round(cfg.hudX / s), 0, maxX),
+                    Math.clamp(Math.round(cfg.hudY / s), 0, maxY)};
         }
-        Screen screen = GameUtil.shownScreen();
-        if (beside && screen instanceof AbstractContainerScreen<?> cs) {
-            AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) cs;
-            int left = (int) (acc.bzassist$getLeftPos() / s);
-            int top = Math.round(acc.bzassist$getTopPos() / s);
-            int right = (int) Math.ceil((acc.bzassist$getLeftPos() + acc.bzassist$getImageWidth()) / s) + GAP;
-            if (right + width <= gw) {
-                return new int[]{right, Math.clamp(top, 0, maxY)};
-            }
-            return new int[]{Math.max(0, left - width - GAP), Math.clamp(top, 0, maxY)};
+        if (!beside) {
+            return new int[]{(gw - width) / 2, Math.clamp(Math.round(TOP_Y / s), 0, maxY)};
         }
-        if (beside && screen instanceof AbstractSignEditScreen) {
-            int x = (int) ((g.guiWidth() / 2 - SIGN_HALF) / s) - GAP - width;
-            return new int[]{Math.max(0, x), topY};
-        }
-        return new int[]{(gw - width) / 2, topY};
+        int[] menu = menuRect(g);
+        int left = (int) (menu[0] / s);
+        int top = Math.clamp(Math.round(menu[1] / s), 0, maxY);
+        int right = (int) Math.ceil((menu[0] + menu[2]) / s) + GAP;
+        if (right + width <= gw) return new int[]{right, top};
+        return new int[]{Math.max(0, left - width - GAP), top};
     }
 
     public static void renderHighlight(GuiGraphicsExtractor g, Screen screen, int slotX, int slotY, boolean right) {

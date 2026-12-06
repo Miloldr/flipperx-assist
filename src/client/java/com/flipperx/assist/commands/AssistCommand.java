@@ -153,49 +153,6 @@ public final class AssistCommand {
                     AssistClient.get().premium(null);
                     return 1;
                 }))
-                .then(ClientCommands.literal("config").then(ClientCommands.literal("autocommand")
-                        .executes(ctx -> {
-                            AssistClient.get().autocommand(null);
-                            return 1;
-                        })
-                        .then(ClientCommands.literal("enabled").executes(ctx -> {
-                            AssistClient.get().autocommand(true);
-                            return 1;
-                        }))
-                        .then(ClientCommands.literal("disabled").executes(ctx -> {
-                            AssistClient.get().autocommand(false);
-                            return 1;
-                        })))
-                        .then(ClientCommands.literal("autosign")
-                        .executes(ctx -> {
-                            AssistClient.get().autosign(null);
-                            return 1;
-                        })
-                        .then(ClientCommands.literal("enabled").executes(ctx -> {
-                            AssistClient.get().autosign(true);
-                            return 1;
-                        }))
-                        .then(ClientCommands.literal("disabled").executes(ctx -> {
-                            AssistClient.get().autosign(false);
-                            return 1;
-                        }))
-                        .then(ClientCommands.literal("clipboard").executes(ctx -> {
-                            AssistClient.get().signMode("clipboard", null);
-                            return 1;
-                        })))
-                        .then(ClientCommands.literal("supersign")
-                        .executes(ctx -> {
-                            AssistClient.get().supersign(null);
-                            return 1;
-                        })
-                        .then(ClientCommands.literal("enabled").executes(ctx -> {
-                            AssistClient.get().supersign(true);
-                            return 1;
-                        }))
-                        .then(ClientCommands.literal("disabled").executes(ctx -> {
-                            AssistClient.get().supersign(false);
-                            return 1;
-                        }))))
                 .then(ClientCommands.literal("reminders")
                         .then(ClientCommands.literal("off").executes(ctx -> {
                             AssistClient.get().loginReminders(false);

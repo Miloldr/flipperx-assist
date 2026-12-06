@@ -3,6 +3,7 @@ package com.flipperx.assist.mixin;
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.AssistState;
 import com.flipperx.assist.AssistState.Step;
+import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.GhostText;
@@ -85,7 +86,12 @@ public abstract class SignEditScreenMixin {
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void bzassist$coveredKey(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
-        if (AssistClient.covering((Screen) (Object) this) != null) cir.setReturnValue(true);
+        if (AssistClient.covering((Screen) (Object) this) == null) return;
+        if (event.key() == Compat.KEY_ESCAPE || Minecraft.getInstance().options.keyInventory.matches(event)) {
+            AssistClient.uncover();
+            Compat.setScreen(null);
+        }
+        cir.setReturnValue(true);
     }
 
     @Inject(method = "charTyped", at = @At("HEAD"), cancellable = true)

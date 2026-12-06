@@ -14,8 +14,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(AbstractContainerScreen.class)
 public abstract class SlotClickMixin {
     @Inject(method = "slotClicked(Lnet/minecraft/world/inventory/Slot;IILnet/minecraft/world/inventory/ContainerInput;)V",
-            at = @At("HEAD"))
+            at = @At("HEAD"), cancellable = true)
     private void bzassist$clicked(Slot slot, int index, int button, ContainerInput input, CallbackInfo ci) {
-        if (slot != null) AssistClient.slotClicked(slot);
+        if (slot == null) return;
+        if (AssistClient.gotoClick((AbstractContainerScreen<?>) (Object) this, slot, input)) {
+            ci.cancel();
+            return;
+        }
+        AssistClient.slotClicked(slot);
     }
 }

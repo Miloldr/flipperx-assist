@@ -27,6 +27,7 @@ public final class ModConfig {
     public boolean autosign = false;
     public String signHelper;
     public boolean supersign = false;
+    public boolean gotoButton = false;
     public boolean tabFill = false;
     public int tabFills = 0;
     public boolean npcRoute = false;

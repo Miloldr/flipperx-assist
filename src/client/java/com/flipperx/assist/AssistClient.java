@@ -5,6 +5,7 @@ import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.game.ChatHide;
 import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.GameUtil;
+import com.flipperx.assist.game.GotoButton;
 import com.flipperx.assist.game.Hooks;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.game.ScreenReader;
@@ -59,6 +60,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.util.Util;
 
@@ -100,7 +102,6 @@ public class AssistClient implements ClientModInitializer {
     private KeyMapping stopKey;
     private KeyMapping commandKey;
     private KeyMapping passiveKey;
-    private ConfirmScreen pendingConfirm;
     private final Map<String, JsonObject> helpers = new HashMap<>();
     private final Set<String> helpersStopped = new HashSet<>();
     private String helpersNote;
@@ -175,6 +176,10 @@ public class AssistClient implements ClientModInitializer {
     private int clickedHash;
     private int clickedContext;
     private long aheadSeq = -1;
+    private static final long GOTO_HOLD_MS = 1_500;
+    private String flipPrice;
+    private int flipView;
+    private Screen flipFilled;
 
     private record Target(AssistState.Step step, String on, String title, boolean prefix,
                           List<String> names, boolean inv, String after) {}
@@ -237,6 +242,7 @@ public class AssistClient implements ClientModInitializer {
         if (client == null) return;
         String raw = GameUtil.rawName(slot.getItem());
         client.lastClickedName = GameUtil.strip(raw).trim();
+        GotoButton.clicked(GameUtil.screenTitle(), raw, slot.getItem());
         AssistState.Step step = STATE.step();
         if (STATE.running() && STATE.current() && step.isClick() && step.slot() == slot.index) {
             client.clickedSlot = slot.index;
@@ -324,6 +330,7 @@ public class AssistClient implements ClientModInitializer {
         ClientReceiveMessageEvents.ALLOW_GAME.register(chatPhase, (message, overlay) -> {
             if (overlay) return true;
             String line = message.getString();
+            GotoButton.chat(line);
             if (STATE.linked()) {
                 JsonObject o = new JsonObject();
                 o.addProperty("type", "chat");
@@ -405,7 +412,6 @@ public class AssistClient implements ClientModInitializer {
             remindLogin(uuid);
             greet(uuid);
         }
-        maybeConfirm(client);
         maybeOpenSettings(client);
         if (authBlocked) return;
         if (config.tokenFor(uuid) == null && pendingLinkUuid == null) {
@@ -429,7 +435,10 @@ public class AssistClient implements ClientModInitializer {
         while (stopKey.consumeClick()) if (skyBlock) stop();
         while (commandKey.consumeClick()) if (skyBlock) sendStepCommand(client);
         while (passiveKey.consumeClick()) if (skyBlock) passive("");
-        if (skyBlock) fillSign();
+        if (skyBlock) {
+            fillSign();
+            fillFlipSign();
+        }
 
         maybeOpenSummary();
         if (!flushQueued.get() || System.nanoTime() - menuHeldSince > MENU_STUCK_NS) maybeReport();
@@ -682,113 +691,88 @@ public class AssistClient implements ClientModInitializer {
         config.save();
     }
 
-    public void autocommand(Boolean on) {
-        if (!Boolean.FALSE.equals(on) && !allowed("autocommand")) {
-            refuseHelper("autocommand");
+    public void setAutocommand(boolean on) {
+        if (on && !allowed("autocommand")) {
+            premium("autocommand");
             return;
         }
-        if (on == null) {
-            chat(config.autocommand ? "Autocommand is on." : "Autocommand is off.");
-            return;
-        }
-        if (!on) {
-            config.autocommand = false;
-            config.save();
-            helperChanged("autocommand", false);
-            chat("Autocommand is off.");
-            return;
-        }
-        if (config.autocommand) {
-            chat("Autocommand is already on.");
-            return;
-        }
-        String key = commandKey.getTranslatedKeyMessage().getString();
-        pendingConfirm = confirmTurnOn("Autocommand",
-                "Pressing " + key + " will send the command on the panel for you.",
-                "Autocommand is on. When the panel shows a command, press " + key + " to send it.",
-                () -> config.autocommand = true, "autocommand", null);
+        if (config.autocommand == on) return;
+        config.autocommand = on;
+        config.save();
+        helperChanged("autocommand", on);
     }
 
-    public void autosign(Boolean on) {
-        autosign(on, null);
-    }
-
-    public void autosign(Boolean on, Screen back) {
-        if (on == null) {
-            chat(signLine(config.signMode()));
-            return;
-        }
-        signMode(on ? "prefill" : "off", back);
-    }
-
-    public void signMode(String mode, Screen back) {
-        if ("supersign".equals(mode)) {
-            supersign(true, back);
-            return;
-        }
+    public void signMode(String mode) {
         if (!"off".equals(mode) && !allowed("autosign")) {
-            if (back == null) refuseHelper("autosign");
-            else premium("autosign");
+            premium("autosign");
             return;
         }
-        if (!config.supersign && mode.equals(config.signMode())) {
-            if (back == null) chat(signLine(mode));
-            return;
-        }
-        config.supersign = false;
-        config.signMode(mode);
+        boolean superSign = "supersign".equals(mode);
+        if (superSign ? config.supersign : !config.supersign && mode.equals(config.signMode())) return;
+        config.supersign = superSign;
+        if (!superSign) config.signMode(mode);
         config.save();
         helperChanged("autosign", signHelperOn());
-        if (back == null) chat(signLine(mode));
     }
 
-    private static String signLine(String mode) {
-        return switch (mode) {
-            case "prefill" -> "Prefill signs is on. Amounts and searches on signs get typed in for you. "
-                    + "You still close the sign yourself.";
-            case "clipboard" -> "Prefill signs is on clipboard. When a sign asks for an amount or a search, "
-                    + "it gets copied, so paste it with Ctrl+V (Cmd+V on a Mac) and close the sign.";
-            default -> "Prefill signs is off.";
-        };
-    }
-
-    public void supersign(Boolean on) {
-        supersign(on, null);
-    }
-
-    private void supersign(Boolean on, Screen back) {
-        if (on == null) {
-            if (config.supersign && !allowed("autosign")) refuseHelper("autosign");
-            else chat(superSignLine(config.supersign));
+    public void setGoto(boolean on, Screen back) {
+        if (on && !allowed("goto")) {
+            premium("goto");
             return;
         }
+        if (config.gotoButton == on) return;
         if (!on) {
-            if (config.supersign) {
-                config.supersign = false;
+            config.gotoButton = false;
+            config.save();
+            helperChanged("goto", false);
+            GotoButton.clear();
+            return;
+        }
+        Compat.setScreen(new ConfirmScreen(yes -> {
+            if (yes) {
+                config.gotoButton = true;
                 config.save();
-                helperChanged("autosign", signHelperOn());
+                helperChanged("goto", true);
             }
-            chat(superSignLine(false));
-            return;
-        }
-        if (!allowed("autosign")) {
-            if (back == null) refuseHelper("autosign");
-            else premium("autosign");
-            return;
-        }
-        if (config.supersign) {
-            chat(superSignLine(true));
-            return;
-        }
-        ConfirmScreen confirm = confirmTurnOn("Supersign",
-                "Assist will fill in and submit the signs it asks you to open.",
-                superSignLine(true), () -> config.supersign = true, "autosign", back);
-        if (back == null) pendingConfirm = confirm;
-        else Compat.setScreen(confirm);
+            Compat.setScreen(back);
+        }, Component.literal("Turn on the Go to button?"),
+                Component.literal("After you cancel a buy order, a button left of Go Back closes the menu "
+                        + "and runs the bazaar search for that item. This is a gray area. Hypixel may count "
+                        + "it as macroing and ban the account. Are you sure?"),
+                Component.literal("Turn it on"), Component.literal("Cancel")));
     }
 
-    private static String superSignLine(boolean on) {
-        return on ? "Supersign is on. Assist fills in and submits its signs." : "Supersign is off.";
+    public boolean gotoOn() {
+        return config.gotoButton && allowed("goto") && Location.skyBlock();
+    }
+
+    public static JsonObject gotoReport(Screen screen) {
+        AssistClient client = instance;
+        return client == null ? null : GotoButton.report(screen, client.gotoOn());
+    }
+
+    public static boolean gotoClick(AbstractContainerScreen<?> menu, Slot slot, ContainerInput input) {
+        AssistClient client = instance;
+        if (client == null) return false;
+        GotoButton.Shown button = GotoButton.shown(menu, client.gotoOn());
+        if (button == null || button.slot() != slot) return false;
+        if (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE) client.go(menu, slot, button.name());
+        return true;
+    }
+
+    private void go(AbstractContainerScreen<?> menu, Slot slot, String name) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        AssistState.Step step = STATE.step();
+        String text = STATE.running() && STATE.current() && step.isClick() && step.slot() == slot.index
+                && step.text().startsWith("bz ") ? step.text() : "bz " + name;
+        slotClicked(slot);
+        maybeReport();
+        GotoButton.went(name);
+        long now = System.currentTimeMillis();
+        keptMenu = new HeldMenu(menu, GOTO_HOLD_MS, now, now);
+        mc.player.closeContainer();
+        mc.player.connection.sendCommand(text);
     }
 
     public boolean signHelperOn() {
@@ -882,6 +866,7 @@ public class AssistClient implements ClientModInitializer {
             boolean chosen = switch (helper) {
                 case "autosign" -> signHelperOn();
                 case "autocommand" -> config.autocommand;
+                case "goto" -> config.gotoButton;
                 case "tab_fill" -> config.tabFill;
                 default -> false;
             };
@@ -894,24 +879,6 @@ public class AssistClient implements ClientModInitializer {
         }
     }
 
-    private ConfirmScreen confirmTurnOn(String name, String what, String onLine, Runnable enable,
-                                        String helper, Screen back) {
-        return new ConfirmScreen(yes -> {
-            Compat.setScreen(back);
-            if (yes) {
-                enable.run();
-                config.save();
-                helperChanged(helper, true);
-                chat(onLine);
-            } else if (back == null) {
-                chat(name + " stays off.");
-            }
-        }, Component.literal("Turn on " + name.toLowerCase(Locale.ROOT) + "?"),
-                Component.literal(what + " This is a gray area. Hypixel may count it as macroing and ban the "
-                        + "account. Are you sure?"),
-                Component.literal("Turn it on"), Component.literal("Cancel"));
-    }
-
     public void settings() {
         settingsPending = true;
     }
@@ -920,12 +887,6 @@ public class AssistClient implements ClientModInitializer {
         if (!settingsPending || GameUtil.currentScreen() != null) return;
         settingsPending = false;
         Compat.setScreen(new SettingsScreen());
-    }
-
-    private void maybeConfirm(Minecraft client) {
-        if (pendingConfirm == null || GameUtil.currentScreen() != null) return;
-        Compat.setScreen(pendingConfirm);
-        pendingConfirm = null;
     }
 
     public String lastMenuTitle() {
@@ -1041,7 +1002,8 @@ public class AssistClient implements ClientModInitializer {
 
     public static void signOpened() {
         AssistClient client = instance;
-        if (client == null || !client.superSignOn() || !Location.skyBlock()) return;
+        if (client == null || !Location.skyBlock() || client.fillFlipSign()) return;
+        if (!client.superSignOn()) return;
         if (!(GameUtil.currentScreen() instanceof AbstractSignEditScreen)) return;
         client.maybePrefetch();
         client.fillSign();
@@ -1082,6 +1044,35 @@ public class AssistClient implements ClientModInitializer {
             signMenu = null;
             Compat.setScreen(new HeldMenu(menu, HeldMenu.SIGN_MS, signMenuClosedAt, waitSince()));
         }
+    }
+
+    private boolean fillFlipSign() {
+        String text = flipPrice;
+        if (text == null || STATE.running()) return false;
+        if (!(GameUtil.currentScreen() instanceof AbstractSignEditScreen screen) || screen == flipFilled) return false;
+        boolean close = superSignOn();
+        if (!close && !autosignOn()) return false;
+        AbstractContainerScreen<?> menu = signMenu;
+        if (menu == null || System.identityHashCode(menu) != flipView || !"order options".equals(lastMenuTitle)
+                || !"Flip Order".equals(lastClickedName) || !clickedLately(menu)) return false;
+        flipFilled = screen;
+        if (!close && "clipboard".equals(config.signMode())) {
+            Minecraft.getInstance().keyboardHandler.setClipboard(text);
+            return true;
+        }
+        SignEditScreenAccessor sign = (SignEditScreenAccessor) screen;
+        String[] lines = sign.bzassist$getMessages();
+        if (sign.bzassist$getLine() != 0 || lines == null || lines.length == 0
+                || (lines[0] != null && !lines[0].isEmpty())) return false;
+        var field = sign.bzassist$getSignField();
+        if (field == null) return false;
+        field.selectAll();
+        field.insertText(text);
+        if (close && text.equals(lines[0])) {
+            signMenu = null;
+            Compat.setScreen(new HeldMenu(menu, HeldMenu.SIGN_MS, signMenuClosedAt, System.currentTimeMillis()));
+        }
+        return true;
     }
 
     public void loginReminders(boolean on) {
@@ -1405,6 +1396,8 @@ public class AssistClient implements ClientModInitializer {
 
     private boolean targetMatches(AssistState.Step step, String name) {
         if (!step.isClick()) return true;
+        GotoButton.Shown button = GotoButton.shown(GameUtil.currentScreen(), gotoOn());
+        if (button != null && button.slot().index == step.slot()) return true;
         var menu = GameUtil.handler();
         if (menu == null || name == null || name.isEmpty()) return false;
         for (var slot : menu.slots) {
@@ -1526,6 +1519,10 @@ public class AssistClient implements ClientModInitializer {
             case "order_marks" -> STATE.marks(msg.has("marks") && msg.get("marks").isJsonArray()
                     ? msg.getAsJsonArray("marks") : null);
             case "orders_total" -> STATE.ordersTotal(msg);
+            case "flip_price" -> {
+                flipPrice = msg.has("text") && !msg.get("text").isJsonNull() ? msg.get("text").getAsString() : null;
+                flipView = msg.has("view_id") && !msg.get("view_id").isJsonNull() ? msg.get("view_id").getAsInt() : 0;
+            }
             case "gain" -> {
                 if (msg.has("profit")) ProfitPops.spawn(msg.get("profit").getAsDouble());
                 if (msg.has("goal_reached") && msg.get("goal_reached").getAsBoolean()) {
@@ -1582,6 +1579,7 @@ public class AssistClient implements ClientModInitializer {
         on.addProperty("autosign", signHelperOn());
         on.addProperty("tab_fill", config.tabFill);
         on.addProperty("autocommand", config.autocommand);
+        on.addProperty("goto", config.gotoButton);
         o.add("helpers_on", on);
         o.addProperty("sign_mode", config.supersign ? "supersign" : config.signMode());
         JsonObject keys = new JsonObject();
@@ -1986,15 +1984,14 @@ public class AssistClient implements ClientModInitializer {
         config.hudX = -1;
         config.hudY = 8;
         config.save();
-        chat("Panel position reset. It sits beside the open menu; drag it to move it.");
+        chat("Panel position reset. Drag it in a menu to move it.");
     }
 
     public void printHelp() {
         chat("§e/flipperx help §7how Assist works");
         chat("§e/flipperx login §7link this account   §e/flipperx start §7or §e" + keyName(startKey) + " §7begin");
         chat("§e/flipperx hud reset §7restore the panel position");
-        chat("§e/flipperx settings §7slot highlight, Tab fill and sign helpers");
-        chat("§e/flipperx config supersign enabled §7fill and submit signs Assist asks for");
+        chat("§e/flipperx settings §7slot highlight, sign helpers, autocommand and the rest");
         chat("§e/flipperx goal 1b Hyperion §7save toward something   §e/flipperx goal clear §7drop it");
         chat("§e/flipperx finish 45min §7or §e25m §7sell everything off by then   §e/flipperx finish §7now");
         chat("§e/flipperx summary §7the last session and passive summary again");

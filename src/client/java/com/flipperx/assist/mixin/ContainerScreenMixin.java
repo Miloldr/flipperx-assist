@@ -3,6 +3,7 @@ package com.flipperx.assist.mixin;
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.AssistState;
 import com.flipperx.assist.AssistState.Step;
+import com.flipperx.assist.game.GotoButton;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.ProfitPops;
@@ -24,6 +25,9 @@ public abstract class ContainerScreenMixin {
         AbstractContainerScreen<?> self = (AbstractContainerScreen<?>) (Object) this;
         AssistState state = AssistClient.state();
         Step step = state.step();
+        AssistClient client = AssistClient.get();
+        boolean gotoOn = client != null && client.gotoOn();
+        GotoButton.draw(graphics, self, mouseX, mouseY, gotoOn);
 
         boolean drawn = false;
         if (Location.skyBlock() && state.running() && state.current() && step.isClick() && step.slot() >= 0) {
@@ -36,8 +40,24 @@ public abstract class ContainerScreenMixin {
                 break;
             }
         }
+        if (!drawn && Location.skyBlock()) {
+            Slot found = GotoButton.found(self);
+            if (found != null) {
+                int x = ((AbstractContainerScreenAccessor) self).bzassist$getLeftPos() + found.x;
+                int y = ((AbstractContainerScreenAccessor) self).bzassist$getTopPos() + found.y;
+                AssistHud.renderHighlight(graphics, self, x, y, false);
+                drawn = true;
+            }
+        }
         if (!drawn) AssistHud.clearHighlight();
         AssistHud.render(graphics, state);
         ProfitPops.render(graphics);
+    }
+
+    @Inject(method = "extractTooltip", at = @At("HEAD"), cancellable = true)
+    private void bzassist$gotoTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
+        AssistClient client = AssistClient.get();
+        if (client == null || !client.gotoOn()) return;
+        if (GotoButton.tooltip(graphics, (AbstractContainerScreen<?>) (Object) this, mouseX, mouseY, true)) ci.cancel();
     }
 }

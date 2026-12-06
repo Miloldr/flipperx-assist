@@ -61,7 +61,7 @@ public final class SettingsScreen extends Screen {
     private static final int PREVIEW_RIGHT = 1;
     private static final int CLASH = 0xFF5A5A;
     private static final String[][] KEYS = {
-            {"start", "Start"}, {"stop", "Stop"}, {"passive", "Passive"}};
+            {"start", "Start"}, {"stop", "Stop"}, {"passive", "Passive"}, {"command", "Autocommand"}};
     private static final int KEYS_H = 5 + LINE + 5 + ROW * KEYS.length + 4 + 1;
 
     private record Hit(int x0, int y0, int x1, int y1, IntConsumer action) {
@@ -108,7 +108,7 @@ public final class SettingsScreen extends Screen {
     private static final int COLOR_ROW = LINE + 5 + PREVIEW_H + 8;
 
     private static int serverTop() {
-        return COLOR_ROW + ROW * 4 + 4 + 1 + 5 + ROW * 5 + noteHeight() + 4 + 1 + KEYS_H + 5;
+        return COLOR_ROW + ROW * 4 + 4 + 1 + 5 + ROW * 7 + noteHeight() + 4 + 1 + KEYS_H + 5;
     }
 
     private static int bodyHeight() {
@@ -331,6 +331,12 @@ public final class SettingsScreen extends Screen {
         signRow(g, f, right, left, y, mouseX, mouseY);
         y += ROW;
 
+        helperRow(g, f, "Autocommand", "autocommand", cfg.autocommand, right, left, y, mouseX, mouseY);
+        y += ROW;
+
+        helperRow(g, f, "Go to button after a cancel", "goto", cfg.gotoButton, right, left, y, mouseX, mouseY);
+        y += ROW;
+
         String note = helpersNote();
         if (note != null && noteShown) {
             g.text(f, note, left, y + 1, color(AssistHud.AMBER), false);
@@ -544,15 +550,18 @@ public final class SettingsScreen extends Screen {
         };
         value(g, f, shown, right, y, mouseX, mouseY, step -> {
             String next = ModConfig.SIGN_MODES[Math.floorMod(at + step, ModConfig.SIGN_MODES.length)];
-            if (assist != null) assist.signMode(next, this);
+            if (assist != null) assist.signMode(next);
         });
     }
 
     private void setHelper(String helper, boolean on) {
         AssistClient assist = AssistClient.get();
         if (assist == null) return;
-        if ("autosign".equals(helper)) assist.autosign(on, this);
-        else assist.tabFill(on);
+        switch (helper) {
+            case "autocommand" -> assist.setAutocommand(on);
+            case "goto" -> assist.setGoto(on, this);
+            default -> assist.tabFill(on);
+        }
     }
 
     private void drawPreview(GuiGraphicsExtractor g, int px, int py, Look look) {
@@ -657,13 +666,18 @@ public final class SettingsScreen extends Screen {
         cfg.highlightWidth = Look.DEFAULT.width();
         cfg.highlightPulse = Look.DEFAULT.pulse().name();
         boolean hadTab = cfg.tabFill, hadSign = cfg.autosign || cfg.supersign;
+        boolean hadCommand = cfg.autocommand, hadGoto = cfg.gotoButton;
         cfg.tabFill = false;
         cfg.signMode("off");
         cfg.supersign = false;
+        cfg.autocommand = false;
+        cfg.gotoButton = false;
         cfg.save();
         AssistClient assist = AssistClient.get();
         if (assist != null && hadTab) assist.helperChanged("tab_fill", false);
         if (assist != null && hadSign) assist.helperChanged("autosign", false);
+        if (assist != null && hadCommand) assist.helperChanged("autocommand", false);
+        if (assist != null && hadGoto) assist.helperChanged("goto", false);
         hex.setValue(cfg.highlightColor);
         if (cfg.npcRoute) setNpcRoute(false);
         capturing = null;

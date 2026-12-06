@@ -46,6 +46,8 @@ public final class ScreenReader {
             o.addProperty("title", screen == null ? "" : screen.getTitle().getString());
             o.add("slots", slots(false));
             o.add("player_slots", slots(true));
+            JsonObject gotoButton = com.flipperx.assist.AssistClient.gotoReport(screen);
+            if (gotoButton != null) o.add("goto", gotoButton);
         }
 
         o.add("inventory", inventory());

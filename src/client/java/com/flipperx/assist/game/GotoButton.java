@@ -48,6 +48,7 @@ public final class GotoButton {
         String t = title.toLowerCase(Locale.ROOT);
         find = null;
         if (t.endsWith("bazaar orders")) {
+            if (clicked.startsWith("BUY ") || clicked.startsWith("SELL ")) clear();
             if (clicked.startsWith("BUY ")) {
                 rowName = clicked.substring(4).trim();
                 rowIcon = stack.copyWithCount(1);
@@ -89,7 +90,7 @@ public final class GotoButton {
         if (!on || name == null || !(screen instanceof AbstractContainerScreen<?> cs)) return null;
         if (cs != menu) {
             String title = GameUtil.strip(cs.getTitle().getString()).trim().toLowerCase(Locale.ROOT);
-            if (System.currentTimeMillis() - shownAt > ADOPT_MS || !title.equals(OPTIONS)) {
+            if (System.currentTimeMillis() - shownAt > ADOPT_MS || !adoptable(title)) {
                 if (menu != null || System.currentTimeMillis() - shownAt > ADOPT_MS) clear();
                 return null;
             }
@@ -148,6 +149,10 @@ public final class GotoButton {
             if (find.equalsIgnoreCase(GameUtil.strip(GameUtil.rawName(s.getItem())).trim())) return s;
         }
         return null;
+    }
+
+    private static boolean adoptable(String title) {
+        return title.equals(OPTIONS) || title.endsWith("bazaar orders");
     }
 
     private static boolean over(int x, int y, int mouseX, int mouseY) {

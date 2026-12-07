@@ -16,6 +16,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -517,6 +518,27 @@ public final class AssistHud {
 
     public static void renderHighlight(GuiGraphicsExtractor g, Screen screen, int slotX, int slotY, boolean right) {
         HIGHLIGHT.draw(g, screen, slotX, slotY, SlotHighlight.Look.of(ModConfig.get()), right);
+    }
+
+    public static boolean showingDeposits(AssistState state) {
+        return state.running() && state.current() && !state.step().depositSlots().isEmpty() && Location.skyBlock();
+    }
+
+    public static void renderDepositHotbar(GuiGraphicsExtractor g, AssistState state) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || !showingDeposits(state)) return;
+        Step step = state.step();
+        int x = g.guiWidth() / 2 - 88;
+        int y = g.guiHeight() - 19;
+        for (int i = 0; i < 9; i++) {
+            renderDepositSlot(g, step, i, player.getInventory().getItem(i), x + i * 20, y);
+        }
+    }
+
+    public static void renderDepositSlot(GuiGraphicsExtractor g, Step step, int index, ItemStack stack, int x, int y) {
+        String name = step.depositSlots().get(index);
+        if (name == null || stack.isEmpty() || !name.equals(GameUtil.itemName(stack))) return;
+        SlotHighlight.drawDeposit(g, x, y);
     }
 
     public static void clearHighlight() {

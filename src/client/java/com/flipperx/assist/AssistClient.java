@@ -325,6 +325,7 @@ public class AssistClient implements ClientModInitializer {
                     if (open instanceof AbstractContainerScreen || open instanceof AbstractSignEditScreen) {
                         return;
                     }
+                    if (open == null || open instanceof ChatScreen) AssistHud.renderDepositHotbar(graphics, STATE);
                     AssistHud.render(graphics, STATE);
                     ProfitPops.render(graphics);
                 });

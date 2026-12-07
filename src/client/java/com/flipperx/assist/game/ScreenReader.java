@@ -9,6 +9,7 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -43,6 +44,7 @@ public final class ScreenReader {
             o.addProperty("title", "");
             o.add("slots", new JsonArray());
         } else {
+            if (screen instanceof InventoryScreen) o.addProperty("kind", "player_inventory");
             o.addProperty("title", screen == null ? "" : screen.getTitle().getString());
             o.add("slots", slots(false));
             o.add("player_slots", slots(true));

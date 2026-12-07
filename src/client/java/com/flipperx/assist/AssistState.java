@@ -3,6 +3,9 @@ package com.flipperx.assist;
 import com.flipperx.assist.hud.ItemIcon;
 import com.google.gson.JsonObject;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public final class AssistState {
     public record SignOf(String what, String from, boolean prefix) {
         public static final SignOf NONE = new SignOf("", "", false);
@@ -23,9 +26,9 @@ public final class AssistState {
 
     public record Step(String kind, String text, int slot, String click,
                        String label, String hint, String itemId, String itemName, String icon,
-                       ItemIcon.Look look, SignOf signOf, long keepMs) {
+                       ItemIcon.Look look, SignOf signOf, long keepMs, Map<Integer, String> depositSlots) {
         public static final Step NONE =
-                new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0);
+                new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0, Map.of());
 
         public static Step from(JsonObject o) {
             return new Step(
@@ -41,7 +44,22 @@ public final class AssistState {
                     ItemIcon.Look.from(o.get("look")),
                     SignOf.from(o.get("sign_of")),
                     o.has("keep_ms") && !o.get("keep_ms").isJsonNull()
-                            ? Math.max(0, Math.min(3_000, o.get("keep_ms").getAsLong())) : 0);
+                            ? Math.max(0, Math.min(3_000, o.get("keep_ms").getAsLong())) : 0,
+                    readDepositSlots(o));
+        }
+
+        private static Map<Integer, String> readDepositSlots(JsonObject step) {
+            var value = step.get("deposit_slots");
+            if (value == null || !value.isJsonObject()) return Map.of();
+            var slots = value.getAsJsonObject();
+            Map<Integer, String> names = new HashMap<>();
+            for (int i = 0; i < 36; i++) {
+                var name = slots.get(Integer.toString(i));
+                if (name != null && name.isJsonPrimitive() && name.getAsJsonPrimitive().isString()) {
+                    names.put(i, name.getAsString());
+                }
+            }
+            return Map.copyOf(names);
         }
 
         static String str(JsonObject o, String key, String fallback) {
@@ -60,7 +78,7 @@ public final class AssistState {
             boolean same = current != null && itemId != null && itemId.equals(current.itemId);
             return new Step(kind, text, atSlot, click, label, hint, itemId,
                     same ? current.itemName : itemName, same ? current.icon : icon,
-                    same ? current.look : look, signOf, keepMs);
+                    same ? current.look : look, signOf, keepMs, depositSlots);
         }
 
         public boolean reads(Step other) {

@@ -10,6 +10,8 @@ import com.flipperx.assist.hud.ProfitPops;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -50,6 +52,16 @@ public abstract class ContainerScreenMixin {
             }
         }
         if (!drawn) AssistHud.clearHighlight();
+        if (self instanceof InventoryScreen && AssistHud.showingDeposits(state)) {
+            int left = ((AbstractContainerScreenAccessor) self).bzassist$getLeftPos();
+            int top = ((AbstractContainerScreenAccessor) self).bzassist$getTopPos();
+            for (Slot slot : self.getMenu().slots) {
+                if (slot.container instanceof Inventory) {
+                    AssistHud.renderDepositSlot(graphics, step, slot.getContainerSlot(), slot.getItem(),
+                            left + slot.x, top + slot.y);
+                }
+            }
+        }
         AssistHud.render(graphics, state);
         ProfitPops.render(graphics);
     }

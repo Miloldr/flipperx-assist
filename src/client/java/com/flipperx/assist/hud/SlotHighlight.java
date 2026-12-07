@@ -80,6 +80,12 @@ public final class SlotHighlight {
         screen = null;
     }
 
+    static void drawDeposit(GuiGraphicsExtractor g, int x, int y) {
+        int gold = 0xFFD05A;
+        g.fill(x, y, x + 16, y + 16, AssistHud.argb(gold, 0.17f));
+        ring(g, x - 1, y - 1, x + 17, y + 17, 1, AssistHud.argb(gold, 1f));
+    }
+
     private float alpha(Pulse pulse, long now) {
         return switch (pulse) {
             case ALWAYS -> 0.72f + 0.28f * (float) Math.sin(now / 1000.0 * Math.PI * 2 / PULSE_S);

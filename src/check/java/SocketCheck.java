@@ -111,16 +111,16 @@ public class SocketCheck {
         check(!state.running() && state.status().contains("idle"), "Server stop reason was ignored");
         state.reset();
         check(state.step() == AssistState.Step.NONE && state.profit() == 0, "Account reset leaked state");
-        AssistState.Step click = new AssistState.Step("click", "", 11, "left", "Click Coal", "", "COAL", "Coal", null, null, AssistState.SignOf.NONE, 0);
+        AssistState.Step click = new AssistState.Step("click", "", 11, "left", "Click Coal", "", "COAL", "Coal", null, null, AssistState.SignOf.NONE, 0, Map.of());
         state.step(click);
         state.current(false);
         check(state.step() == click && !state.current(), "A menu transition blanked the instruction");
-        state.receiveStep(new AssistState.Step("wait", "", -1, "left", "Loading", "", null, null, null, null, AssistState.SignOf.NONE, 0), true);
+        state.receiveStep(new AssistState.Step("wait", "", -1, "left", "Loading", "", null, null, null, null, AssistState.SignOf.NONE, 0, Map.of()), true);
         check(state.step() == click && !state.current(), "A loading reply replaced the readable instruction");
         long since = state.stepSince();
         state.receiveStep(click, false);
         check(state.stepSince() == since, "A repeat of the same step restarted its fade");
-        AssistState.Step next = new AssistState.Step("click", "", 11, "left", "Click Create Buy Order", "", "COAL", "Coal", null, null, AssistState.SignOf.NONE, 0);
+        AssistState.Step next = new AssistState.Step("click", "", 11, "left", "Click Create Buy Order", "", "COAL", "Coal", null, null, AssistState.SignOf.NONE, 0, Map.of());
         state.receiveStep(next, false);
         check(state.step() == next && state.current(), "A new action at the same slot did not advance");
         check(state.previous() == click, "The replaced step was not kept for the cross-fade");
@@ -136,6 +136,12 @@ public class SocketCheck {
         check(search.signOf().opensFrom("bazaar \u279c farming"), "The search sign was refused after the bazaar menu");
         check(AssistState.Step.from(JsonParser.parseString("{\"kind\":\"sign\",\"text\":\"5\"}").getAsJsonObject())
                 .signOf().opensFrom("anything"), "A step from an older server lost autosign");
+        AssistState.Step deposit = AssistState.Step.from(JsonParser.parseString(
+                "{\"kind\":\"npc\",\"deposit_slots\":{\"0\":\"Cod Shard\",\"35\":\"Litterbug Shard\",\"36\":\"Offhand\",\"2\":42}}")
+                .getAsJsonObject());
+        check(deposit.depositSlots().equals(Map.of(0, "Cod Shard", 35, "Litterbug Shard")),
+                "Deposit slots were not read as player inventory indices");
+        check(click.depositSlots().isEmpty(), "A step without deposit slots still has highlights");
         System.out.println("Socket/state checks passed: single connection, ordered sends, compressed sends, stale callbacks, reconnect backoff, stop/reset, sign origin.");
     }
 

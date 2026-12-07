@@ -30,6 +30,9 @@ public final class AssistSocket {
     private long generation;
     private long retryAt;
     private long backoffMs = 1000;
+    private long restartUntil;
+    private static final long RESTART_RETRY_MS = 2000;
+    private static final long RESTART_WINDOW_MS = 180_000;
     private CompletableFuture<?> sends = CompletableFuture.completedFuture(null);
     private Deflater deflater;
 
@@ -75,6 +78,10 @@ public final class AssistSocket {
         return true;
     }
 
+    public synchronized void expectRestart() {
+        restartUntil = System.currentTimeMillis() + RESTART_WINDOW_MS;
+    }
+
     public synchronized void deflate() {
         if (deflater == null && connected()) deflater = new Deflater(Deflater.DEFAULT_COMPRESSION, true);
     }
@@ -116,8 +123,14 @@ public final class AssistSocket {
         WebSocket old = ws;
         ws = null;
         state.disconnected();
-        retryAt = System.currentTimeMillis() + backoffMs;
-        backoffMs = Math.min(backoffMs * 2, 30_000);
+        long now = System.currentTimeMillis();
+        if (now < restartUntil) {
+            retryAt = now + RESTART_RETRY_MS;
+            backoffMs = 1000;
+        } else {
+            retryAt = now + backoffMs;
+            backoffMs = Math.min(backoffMs * 2, 30_000);
+        }
         sends = CompletableFuture.completedFuture(null);
         endDeflater();
         if (old != null) old.abort();
@@ -164,6 +177,7 @@ public final class AssistSocket {
 
         @Override public void onError(WebSocket socket, Throwable error) { dropped(attempt); }
         @Override public CompletionStage<?> onClose(WebSocket socket, int code, String reason) {
+            if (code == 1012) expectRestart();
             dropped(attempt);
             return null;
         }

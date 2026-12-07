@@ -189,6 +189,7 @@ public class AssistClient implements ClientModInitializer {
     private record Prefetch(Target target, int from, long until, List<Target> rest) {}
     private long authAt;
     private boolean justLinked;
+    private boolean introFromServer;
     private Connection gameConnection;
     private boolean greeted;
     private long greetAt;
@@ -657,7 +658,9 @@ public class AssistClient implements ClientModInitializer {
 
     private String startLine(String before) {
         return "§a" + before + "Press §e" + startKey.getTranslatedKeyMessage().getString()
-                + "§a to start, §e" + stopKey.getTranslatedKeyMessage().getString() + "§a to stop.";
+                + "§a to start, §e" + stopKey.getTranslatedKeyMessage().getString() + "§a to stop"
+                + (passiveKey == null || passiveKey.isUnbound() ? "."
+                        : ", §e" + keyName(passiveKey) + "§a to start passive.");
     }
 
     private String startAgain() {
@@ -1446,6 +1449,7 @@ public class AssistClient implements ClientModInitializer {
                 pendingLinkUuid = null;
                 linkSent = false;
                 justLinked = true;
+                introFromServer = msg.has("intro") && msg.get("intro").getAsBoolean();
                 chat("§aLinked. Authenticating...");
                 authSent = false;
             }
@@ -1471,8 +1475,10 @@ public class AssistClient implements ClientModInitializer {
                 } else {
                     STATE.status("Ready. Press " + startKey.getTranslatedKeyMessage().getString() + " to start.");
                     if (justLinked) {
-                        chat(startLine("Ready. "));
-                        chat(Component.literal("Questions? Ask in the ").append(Chat.link("Discord", DISCORD)).append("."));
+                        if (!introFromServer) {
+                            chat(startLine("Ready. "));
+                            chat(Component.literal("Questions? Ask in the ").append(Chat.link("Discord", DISCORD)).append("."));
+                        }
                         greeted = true;
                     }
                 }
@@ -1576,6 +1582,7 @@ public class AssistClient implements ClientModInitializer {
                 passiveOpenUntil = passiveAt + SUMMARY_WAIT_MS;
             }
             case "message" -> {
+                if (msg.has("restart") && msg.get("restart").getAsBoolean()) socket.expectRestart();
                 if (msg.has("text")) chat(msg.get("text").getAsString());
             }
             case "chat" -> {
@@ -1848,6 +1855,30 @@ public class AssistClient implements ClientModInitializer {
         config.save();
         if (on && lastPresence != null && !presenceAway) presence.update(lastPresence);
         else presence.clear();
+    }
+
+    public void setup(String what, String value) {
+        switch (what) {
+            case "signs" -> {
+                if (!"off".equals(value) && !allowed("autosign")) {
+                    premium("autosign");
+                    return;
+                }
+                signMode(value);
+                if ("supersign".equals(value) && !config.tabFill) tabFill(true);
+            }
+            case "tab" -> tabFill("on".equals(value));
+            case "route" -> setNpcRoute("npc".equals(value));
+            default -> {
+                return;
+            }
+        }
+        if (!STATE.linked() || !socket.connected()) return;
+        JsonObject o = new JsonObject();
+        o.addProperty("type", "setup");
+        o.addProperty("what", what);
+        o.addProperty("value", value);
+        socket.send(o);
     }
 
     public void setNpcRoute(boolean on) {

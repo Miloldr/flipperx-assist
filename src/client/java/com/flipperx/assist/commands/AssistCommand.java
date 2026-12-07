@@ -107,6 +107,34 @@ public final class AssistCommand {
                                             .toLowerCase(Locale.ROOT));
                                     return 1;
                                 })))
+                .then(ClientCommands.literal("setup")
+                        .then(ClientCommands.literal("signs")
+                                .then(ClientCommands.argument("mode", StringArgumentType.word())
+                                        .executes(ctx -> {
+                                            String mode = StringArgumentType.getString(ctx, "mode").toLowerCase(Locale.ROOT);
+                                            if (mode.equals("off") || mode.equals("prefill") || mode.equals("supersign")) {
+                                                AssistClient.get().setup("signs", mode);
+                                            }
+                                            return 1;
+                                        })))
+                        .then(ClientCommands.literal("tab")
+                                .then(ClientCommands.literal("on").executes(ctx -> {
+                                    AssistClient.get().setup("tab", "on");
+                                    return 1;
+                                }))
+                                .then(ClientCommands.literal("off").executes(ctx -> {
+                                    AssistClient.get().setup("tab", "off");
+                                    return 1;
+                                })))
+                        .then(ClientCommands.literal("route")
+                                .then(ClientCommands.literal("npc").executes(ctx -> {
+                                    AssistClient.get().setup("route", "npc");
+                                    return 1;
+                                }))
+                                .then(ClientCommands.literal("commands").executes(ctx -> {
+                                    AssistClient.get().setup("route", "commands");
+                                    return 1;
+                                }))))
                 .then(ClientCommands.literal("forge")
                         .executes(ctx -> {
                             AssistClient.get().passive("forge");

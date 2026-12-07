@@ -138,6 +138,19 @@ public final class ScreenReader {
         return lines;
     }
 
+    private static long cookieReadAt;
+    private static boolean cookieMissing;
+
+    public static boolean noCookie() {
+        long now = System.currentTimeMillis();
+        if (now - cookieReadAt >= 1000) {
+            cookieReadAt = now;
+            JsonObject c = cookie();
+            cookieMissing = c != null && c.has("active") && !c.get("active").getAsBoolean();
+        }
+        return cookieMissing;
+    }
+
     private static JsonObject cookie() {
         PlayerListHudAccessor acc = (PlayerListHudAccessor) (Object) Compat.tabList();
         if (acc == null) return null;

@@ -18,4 +18,9 @@ public abstract class CoflMessageMixin {
     private static void bzassist$message(Component message, CallbackInfo ci) {
         if (CoflPause.active() || (message != null && BazaarMenus.about(message.getString()))) ci.cancel();
     }
+
+    @Inject(method = "sendChatMessage(Ljava/lang/String;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private static void bzassist$oldMessage(String message, CallbackInfo ci) {
+        if (CoflPause.active() || BazaarMenus.about(message)) ci.cancel();
+    }
 }

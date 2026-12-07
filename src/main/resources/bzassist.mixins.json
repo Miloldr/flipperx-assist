@@ -13,6 +13,8 @@
     "MenuPacketMixin",
     "SetScreenMixin",
     "SlotClickMixin",
+    "GotoClickMixin",
+    "GotoMouseMixin",
     "ContainerKeyMixin",
     "ContainerScreenMouseMixin",
     "AbstractContainerScreenAccessor",
@@ -28,7 +30,11 @@
     "CoflMessageMixin",
     "CoflInfoDisplayMixin",
     "CoflChartMixin",
-    "BtrBzMixin"
+    "CoflWebSocketMixin",
+    "BtrBzMixin",
+    "BtrBzNotifyMixin",
+    "BtrBzHighlightMixin",
+    "BtrBzTooltipMixin"
   ],
   "injectors": {
     "defaultRequire": 1

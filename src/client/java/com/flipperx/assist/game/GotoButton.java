@@ -24,6 +24,7 @@ public final class GotoButton {
     private static final long ARM_MS = 5_000;
     private static final long ADOPT_MS = 3_000;
     private static final long FIND_MS = 10_000;
+    private static final long DRAWN_MS = 250;
     private static final int SLOT_BG = 0xFF8B8B8B;
     private static final int HOVER = 0x80FFFFFF;
 
@@ -39,6 +40,9 @@ public final class GotoButton {
     private static long shownAt;
     private static String find;
     private static long findUntil;
+    private static long drawnAt;
+    private static int drawnX;
+    private static int drawnY;
 
     private GotoButton() {}
 
@@ -96,7 +100,7 @@ public final class GotoButton {
             }
             menu = cs;
         }
-        if (held(name)) return null;
+        if (held(name) || ScreenReader.noCookie()) return null;
         Slot slot = target(cs);
         return slot == null ? null : new Shown(slot, name, icon);
     }
@@ -121,6 +125,9 @@ public final class GotoButton {
         if (b == null) return;
         AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) cs;
         int x = acc.bzassist$getLeftPos() + b.slot().x, y = acc.bzassist$getTopPos() + b.slot().y;
+        drawnAt = System.currentTimeMillis();
+        drawnX = x;
+        drawnY = y;
         g.fill(x, y, x + 16, y + 16, SLOT_BG);
         g.item(b.icon(), x, y);
         if (over(x, y, mouseX, mouseY)) g.fill(x, y, x + 16, y + 16, HOVER);
@@ -134,6 +141,22 @@ public final class GotoButton {
         if (!over(x, y, mouseX, mouseY) || !cs.getMenu().getCarried().isEmpty()) return false;
         g.setTooltipForNextFrame(Component.literal("Go to " + b.name()), mouseX, mouseY);
         return true;
+    }
+
+    public static Shown at(AbstractContainerScreen<?> cs, double mouseX, double mouseY, boolean on) {
+        Shown b = shown(cs, on);
+        if (b == null) return null;
+        AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) cs;
+        int x = acc.bzassist$getLeftPos() + b.slot().x, y = acc.bzassist$getTopPos() + b.slot().y;
+        return over(x, y, mouseX, mouseY) ? b : null;
+    }
+
+    public static boolean drawnUnder(double mouseX, double mouseY) {
+        return name != null && System.currentTimeMillis() - drawnAt < DRAWN_MS && over(drawnX, drawnY, mouseX, mouseY);
+    }
+
+    public static String pending() {
+        return name;
     }
 
     public static Slot found(AbstractContainerScreen<?> cs) {
@@ -155,7 +178,7 @@ public final class GotoButton {
         return title.equals(OPTIONS) || title.endsWith("bazaar orders");
     }
 
-    private static boolean over(int x, int y, int mouseX, int mouseY) {
+    private static boolean over(int x, int y, double mouseX, double mouseY) {
         return mouseX >= x - 1 && mouseX < x + 17 && mouseY >= y - 1 && mouseY < y + 17;
     }
 

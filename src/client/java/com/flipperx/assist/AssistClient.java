@@ -6,6 +6,7 @@ import com.flipperx.assist.game.ChatHide;
 import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.game.GotoButton;
+import com.flipperx.assist.game.ModCompat;
 import com.flipperx.assist.game.Hooks;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.game.ScreenReader;
@@ -154,6 +155,7 @@ public class AssistClient implements ClientModInitializer {
     private String lastMenuTitle = "";
     private AbstractContainerScreen<?> signMenu;
     private HeldMenu keptMenu;
+    private long gotoMissedAt;
     private Screen coveredSign;
     private long coverUntil;
     private long coverSince;
@@ -760,21 +762,59 @@ public class AssistClient implements ClientModInitializer {
         return client == null ? null : GotoButton.report(screen, client.gotoOn());
     }
 
+    public static boolean gotoPress(AbstractContainerScreen<?> menu, double mouseX, double mouseY, int button,
+                                    String how) {
+        AssistClient client = instance;
+        if (client == null) return false;
+        GotoButton.Shown shown = GotoButton.at(menu, mouseX, mouseY, client.gotoOn());
+        if (shown == null) return false;
+        if (button == 0 || button == 1) client.go(menu, shown.slot(), shown.name(), how);
+        return true;
+    }
+
     public static boolean gotoClick(AbstractContainerScreen<?> menu, Slot slot, ContainerInput input) {
         AssistClient client = instance;
         if (client == null) return false;
         GotoButton.Shown button = GotoButton.shown(menu, client.gotoOn());
         if (button == null || button.slot() != slot) return false;
-        if (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE) client.go(menu, slot, button.name());
+        if (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE) client.go(menu, slot, button.name(), "slot");
         return true;
     }
 
-    private void go(AbstractContainerScreen<?> menu, Slot slot, String name) {
+    public static void gotoMissed(Screen screen, AbstractContainerScreen<?> menu) {
+        AssistClient client = instance;
+        if (client == null || !STATE.linked() || !client.socket.connected()) return;
+        long now = System.currentTimeMillis();
+        if (now - client.gotoMissedAt < 1000) return;
+        client.gotoMissedAt = now;
+        JsonObject o = new JsonObject();
+        o.addProperty("type", "goto");
+        o.addProperty("name", GotoButton.pending());
+        o.addProperty("how", "missed");
+        o.addProperty("screen", screen == null ? "none" : screen.getClass().getName());
+        o.addProperty("menu", menu == null ? "none" : menu.getClass().getName());
+        o.addProperty("on", client.gotoOn());
+        o.addProperty("title", GameUtil.screenTitle());
+        o.addProperty("running", STATE.running());
+        client.socket.send(o);
+    }
+
+    private void go(AbstractContainerScreen<?> menu, Slot slot, String name, String how) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         AssistState.Step step = STATE.step();
         String text = STATE.running() && STATE.current() && step.isClick() && step.slot() == slot.index
                 && step.text().startsWith("bz ") ? step.text() : "bz " + name;
+        if (STATE.linked() && socket.connected()) {
+            JsonObject o = new JsonObject();
+            o.addProperty("type", "goto");
+            o.addProperty("name", name);
+            o.addProperty("how", how);
+            o.addProperty("sent", text);
+            o.addProperty("title", GameUtil.screenTitle());
+            o.addProperty("running", STATE.running());
+            socket.send(o);
+        }
         slotClicked(slot);
         maybeReport();
         GotoButton.went(name);
@@ -1625,6 +1665,7 @@ public class AssistClient implements ClientModInitializer {
         if (passiveKey != null && !passiveKey.isUnbound()) keys.addProperty("passive", passiveKey.getTranslatedKeyMessage().getString());
         o.add("keys", keys);
         o.add("hooks", Hooks.get());
+        o.add("mods", ModCompat.get());
         socket.send(o);
         STATE.status("Authenticating...");
         authAt = System.currentTimeMillis();

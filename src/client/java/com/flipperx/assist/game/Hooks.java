@@ -70,7 +70,7 @@ public final class Hooks {
         }
     }
 
-    private static String modOf(String mixin) {
+    static String modOf(String mixin) {
         String path = mixin.replace('.', '/') + ".class";
         try {
             for (ModContainer mod : FabricLoader.getInstance().getAllMods()) {

@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -44,7 +46,18 @@ public final class VersionCheck {
         Updater.hashAgain();
         String sha256 = Updater.installedSha256();
         String content = Updater.installedContent();
-        String query = sha256 == null ? "" : "?sha256=" + sha256 + (content == null ? "" : "&content=" + content);
+        StringBuilder query = new StringBuilder();
+        if (sha256 != null) query.append("&sha256=").append(sha256);
+        if (sha256 != null && content != null) query.append("&content=").append(content);
+        String failure = Updater.failure();
+        String failedVersion = Updater.failedVersion();
+        String where = Updater.where();
+        if (failure != null && failedVersion != null && where != null) {
+            query.append("&update_failed=").append(failure)
+                    .append("&tried=").append(URLEncoder.encode(failedVersion, StandardCharsets.UTF_8))
+                    .append("&where=").append(where);
+        }
+        if (!query.isEmpty()) query.setCharAt(0, '?');
         HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT + query))
                 .timeout(Duration.ofSeconds(15))
                 .header("User-Agent", "bzassist/" + current())

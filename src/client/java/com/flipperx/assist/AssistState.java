@@ -26,11 +26,23 @@ public final class AssistState {
 
     public record Step(String kind, String text, int slot, String click,
                        String label, String hint, String itemId, String itemName, String icon,
-                       ItemIcon.Look look, SignOf signOf, long keepMs, Map<Integer, String> depositSlots) {
+                       ItemIcon.Look look, SignOf signOf, long keepMs, Map<Integer, String> depositSlots,
+                       long coolStart, long coolEnd) {
         public static final Step NONE =
-                new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0, Map.of());
+                new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0, Map.of(), 0, 0);
+
+        public Step(String kind, String text, int slot, String click, String label, String hint, String itemId,
+                    String itemName, String icon, ItemIcon.Look look, SignOf signOf, long keepMs,
+                    Map<Integer, String> depositSlots) {
+            this(kind, text, slot, click, label, hint, itemId, itemName, icon, look, signOf, keepMs, depositSlots, 0, 0);
+        }
 
         public static Step from(JsonObject o) {
+            long now = System.currentTimeMillis();
+            long left = o.has("cooldown_ms") && !o.get("cooldown_ms").isJsonNull()
+                    ? Math.max(0, Math.min(10_000, o.get("cooldown_ms").getAsLong())) : 0;
+            long of = o.has("cooldown_of") && !o.get("cooldown_of").isJsonNull()
+                    ? Math.max(left, Math.min(10_000, o.get("cooldown_of").getAsLong())) : left;
             return new Step(
                     str(o, "kind", "wait"),
                     str(o, "text", ""),
@@ -45,7 +57,13 @@ public final class AssistState {
                     SignOf.from(o.get("sign_of")),
                     o.has("keep_ms") && !o.get("keep_ms").isJsonNull()
                             ? Math.max(0, Math.min(3_000, o.get("keep_ms").getAsLong())) : 0,
-                    readDepositSlots(o));
+                    readDepositSlots(o),
+                    left > 0 ? now + left - of : 0,
+                    left > 0 ? now + left : 0);
+        }
+
+        public boolean cooling(long now) {
+            return now < coolEnd;
         }
 
         private static Map<Integer, String> readDepositSlots(JsonObject step) {
@@ -78,7 +96,7 @@ public final class AssistState {
             boolean same = current != null && itemId != null && itemId.equals(current.itemId);
             return new Step(kind, text, atSlot, click, label, hint, itemId,
                     same ? current.itemName : itemName, same ? current.icon : icon,
-                    same ? current.look : look, signOf, keepMs, depositSlots);
+                    same ? current.look : look, signOf, keepMs, depositSlots, coolStart, coolEnd);
         }
 
         public boolean reads(Step other) {

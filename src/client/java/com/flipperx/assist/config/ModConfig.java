@@ -46,6 +46,7 @@ public final class ModConfig {
     public boolean replayClicked = false;
     public String lastVersion;
     public String updateTried;
+    public String updateDir;
     public String install;
 
     private static ModConfig instance;

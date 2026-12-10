@@ -142,6 +142,14 @@ public class SocketCheck {
         check(deposit.depositSlots().equals(Map.of(0, "Cod Shard", 35, "Litterbug Shard")),
                 "Deposit slots were not read as player inventory indices");
         check(click.depositSlots().isEmpty(), "A step without deposit slots still has highlights");
+        long before = System.currentTimeMillis();
+        AssistState.Step cooling = AssistState.Step.from(JsonParser.parseString(
+                "{\"kind\":\"click\",\"slot\":13,\"label\":\"Confirm Cancel Order\",\"cooldown_ms\":1200,\"cooldown_of\":3000}")
+                .getAsJsonObject());
+        check(cooling.cooling(before) && !cooling.cooling(before + 1300), "A cooldown was not read as its time left");
+        check(cooling.coolEnd() - cooling.coolStart() == 3000, "A cooldown did not start where the server said");
+        check(cooling.ahead(20, click).coolEnd() == cooling.coolEnd(), "A step sent ahead lost its cooldown");
+        check(!click.cooling(before), "A step without a cooldown is cooling");
         System.out.println("Socket/state checks passed: single connection, ordered sends, compressed sends, stale callbacks, reconnect backoff, stop/reset, sign origin.");
     }
 

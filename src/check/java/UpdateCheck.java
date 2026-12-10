@@ -186,6 +186,48 @@ public class UpdateCheck {
                 files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
             }
         }
+        Path mods = Files.createTempDirectory("bzassist-failure-check").resolve("mods");
+        Path otherMods = mods.getParent().resolve("other").resolve("mods");
+        Files.createDirectories(mods);
+        Files.createDirectories(otherMods);
+        try {
+            Path running = mods.resolve("bazaar-assist-0.1.20.jar");
+            Files.write(running, jar("bzassist", "0.1.20"));
+            check(Updater.failure(running, "0.1.20", null, null) == null, "No update tried still read as a failure");
+            check(Updater.failure(running, "0.1.20", "0.1.20", mods) == null, "An update that went in read as a failure");
+            check(Updater.failure(running, "0.1.21", "0.1.20", mods) == null, "An older tried version read as a failure");
+
+            Files.write(mods.resolve("bazaar-assist-0.1.21.jar.pending"), jar("bzassist", "0.1.21"));
+            check(Arrays.equals(Updater.failure(running, "0.1.20", "0.1.21", mods), new String[]{"not_installed", "0.1.21"}),
+                    "A pending file the close tried to install was not reported");
+            check(Arrays.equals(Updater.failure(running, "0.1.20", null, null), new String[]{"not_run", "0.1.21"}),
+                    "A pending file no close got to was not reported");
+            Files.delete(mods.resolve("bazaar-assist-0.1.21.jar.pending"));
+
+            check(Arrays.equals(Updater.failure(running, "0.1.20", "0.1.21", mods), new String[]{"lost", "0.1.21"}),
+                    "An installed jar that vanished was not reported");
+            Files.write(otherMods.resolve("bazaar-assist-0.1.21.jar"), jar("bzassist", "0.1.21"));
+            check(Updater.failure(running, "0.1.20", "0.1.21", otherMods) == null,
+                    "Another game folder that did update made this one read as failed");
+            check(Arrays.equals(Updater.failure(running, "0.1.20", "0.1.21", mods), new String[]{"lost", "0.1.21"}),
+                    "The update's own folder was skipped as another game folder");
+
+            Files.write(mods.resolve("bazaar-assist-0.1.21.jar"), jar("bzassist", "0.1.21"));
+            Files.write(mods.resolve("othermod.jar"), jar("somethingelse", "9.9.9"));
+            check(Arrays.equals(Updater.failure(running, "0.1.20", "0.1.21", mods), new String[]{"shadowed", "0.1.21"}),
+                    "A newer jar the loader passed over was not reported");
+
+            check(Updater.where(Path.of("C:\\Users\\Some One\\AppData\\Roaming\\.minecraft\\mods\\x.jar")).equals("minecraft"),
+                    "A plain .minecraft jar was not named");
+            check(Updater.where(Path.of("/home/a/.lunarclient/profiles/vanilla/26.2/mods/x.jar")).equals("lunar"),
+                    "A Lunar jar was not named");
+            check(Updater.where(Path.of("/tmp/cache/x.jar")).equals("other-notmods"),
+                    "A jar outside any mods folder was not marked");
+        } finally {
+            try (var files = Files.walk(mods.getParent())) {
+                files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            }
+        }
         byte[] first = entries(new String[][]{{"META-INF/MANIFEST.MF", "one"}, {"a.class", null}, {"fabric.mod.json", "{}"}});
         byte[] second = entries(new String[][]{{"fabric.mod.json", "{}"}, {"META-INF/MANIFEST.MF", "two"}, {"a.class", null}});
         byte[] edited = entries(new String[][]{{"a.class", "x"}, {"fabric.mod.json", "{}"}});

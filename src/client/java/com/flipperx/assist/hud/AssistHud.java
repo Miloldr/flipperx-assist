@@ -517,7 +517,12 @@ public final class AssistHud {
     }
 
     public static void renderHighlight(GuiGraphicsExtractor g, Screen screen, int slotX, int slotY, boolean right) {
-        HIGHLIGHT.draw(g, screen, slotX, slotY, SlotHighlight.Look.of(ModConfig.get()), right);
+        renderHighlight(g, screen, slotX, slotY, right, 0, 0);
+    }
+
+    public static void renderHighlight(GuiGraphicsExtractor g, Screen screen, int slotX, int slotY, boolean right,
+                                       long coolStart, long coolEnd) {
+        HIGHLIGHT.draw(g, screen, slotX, slotY, SlotHighlight.Look.of(ModConfig.get()), right, coolStart, coolEnd);
     }
 
     public static boolean showingDeposits(AssistState state) {

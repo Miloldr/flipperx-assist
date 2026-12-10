@@ -224,6 +224,7 @@ public class AssistClient implements ClientModInitializer {
     private String announcedVersion;
     private boolean notedVersion;
     private final AtomicBoolean updating = new AtomicBoolean();
+    private String installTried;
     private static final long STATUS_FIRST_MS = 5_000;
     private static final long STATUS_EVERY_MS = 3 * 60_000;
     private static final long STATUS_OPEN_MS = 60_000;
@@ -350,8 +351,9 @@ public class AssistClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 
-        Updater.init();
+        Updater.init(config.updateTried, config.updateDir);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> installOnExit());
+        Runtime.getRuntime().addShutdownHook(new Thread(this::installOnExit, "bzassist-update"));
     }
 
     private void onTick(Minecraft client) {
@@ -545,12 +547,10 @@ public class AssistClient implements ClientModInitializer {
         if (notedVersion) return;
         notedVersion = true;
         String now = VersionCheck.current();
-        String waiting = Updater.pendingVersion();
-        if (waiting != null && waiting.equals(config.updateTried)) {
-            chat(Component.literal("Version " + waiting + " is downloaded but did not install when you last "
-                            + "closed the game. It tries again when you close it, or download it from ")
-                    .append(Chat.link(Chat.shortUrl(VersionCheck.PAGE), VersionCheck.PAGE))
-                    .append(" and replace the old jar in your mods folder."));
+        if (Updater.failure() != null) {
+            chat(Component.literal("FlipperX failed to update automatically, ")
+                    .append(Chat.link("[download]", VersionCheck.PAGE))
+                    .append(" and replace the old mod manually."));
         } else if (config.lastVersion != null && VersionCheck.compare(now, config.lastVersion) > 0) {
             chat("Updated to " + now + ".");
         }
@@ -564,6 +564,7 @@ public class AssistClient implements ClientModInitializer {
         if (release.version().equals(announcedVersion)) return;
         announcedVersion = release.version();
         if (release.version().equals(Updater.pendingVersion())) return;
+        if (Updater.failure() != null) return;
         MutableComponent line = Component.literal("Version " + release.version() + " is out, you have "
                 + VersionCheck.current() + ". ");
         if (Updater.available() && release.installable()) {
@@ -613,11 +614,16 @@ public class AssistClient implements ClientModInitializer {
         });
     }
 
-    private void installOnExit() {
+    private synchronized void installOnExit() {
         String version = Updater.pendingVersion();
-        if (version == null) return;
-        config.updateTried = version;
-        config.save();
+        if (version == null || version.equals(installTried)) return;
+        installTried = version;
+        try {
+            config.updateTried = version;
+            config.updateDir = Updater.installedDir();
+            config.save();
+        } catch (RuntimeException ignored) {
+        }
         Updater.install();
     }
 

@@ -41,6 +41,7 @@ public final class SlotHighlight {
     private static final double PULSE_S = 1.6;
     private static final long MOVE_PULSE_MS = 3200;
     private static final int CORNER = 6;
+    private static final long READY_FLASH_MS = 300;
 
     private float x = Float.NaN, y;
     private int targetX, targetY;
@@ -48,6 +49,11 @@ public final class SlotHighlight {
     private long lastNs, movedAt;
 
     public void draw(GuiGraphicsExtractor g, Object screen, int slotX, int slotY, Look look, boolean right) {
+        draw(g, screen, slotX, slotY, look, right, 0, 0);
+    }
+
+    public void draw(GuiGraphicsExtractor g, Object screen, int slotX, int slotY, Look look, boolean right,
+                     long coolStart, long coolEnd) {
         long nowNs = System.nanoTime();
         float dt = lastNs == 0 ? 0f : Math.min(100f, (nowNs - lastNs) / 1_000_000f);
         lastNs = nowNs;
@@ -65,12 +71,21 @@ public final class SlotHighlight {
         targetX = slotX; targetY = slotY;
 
         int sx = Math.round(x), sy = Math.round(y);
-        float alpha = alpha(look.pulse(), now);
         int rgb = right ? look.rightRgb() : look.rgb();
-        int line = AssistHud.argb(rgb, alpha);
         int w = look.width();
         int x0 = sx - 1, y0 = sy - 1, x1 = sx + 17, y1 = sy + 17;
-        if (look.fill()) g.fill(x0 + w, y0 + w, x1 - w, y1 - w, AssistHud.argb(rgb, 0.25f * alpha));
+        if (now < coolEnd && coolEnd > coolStart) {
+            float p = Math.clamp((now - coolStart) / (float) (coolEnd - coolStart), 0f, 1f);
+            cooling(g, x0, y0, x1, y1, w, rgb, p, look.fill());
+            return;
+        }
+        float flash = coolEnd > 0 && now - coolEnd < READY_FLASH_MS ? 1f - (now - coolEnd) / (float) READY_FLASH_MS : 0f;
+        float alpha = flash > 0f ? 1f : alpha(look.pulse(), now);
+        int line = AssistHud.argb(rgb, alpha);
+        if (look.fill() || flash > 0f) {
+            float a = (look.fill() ? 0.25f : 0f) + 0.35f * flash;
+            g.fill(x0 + w, y0 + w, x1 - w, y1 - w, AssistHud.argb(rgb, a));
+        }
         if (right) corners(g, x0, y0, x1, y1, w, line);
         else ring(g, x0, y0, x1, y1, w, line);
     }
@@ -96,6 +111,30 @@ public final class SlotHighlight {
             }
             case OFF -> 1f;
         };
+    }
+
+    private static void cooling(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int w, int rgb, float p,
+                                boolean fill) {
+        if (fill) {
+            int h = Math.round((y1 - y0 - 2 * w) * p);
+            if (h > 0) g.fill(x0 + w, y1 - w - h, x1 - w, y1 - w, AssistHud.argb(rgb, 0.25f));
+        }
+        ring(g, x0, y0, x1, y1, w, AssistHud.argb(rgb, 0.3f));
+        int line = AssistHud.argb(rgb, 1f);
+        int half = (x1 - x0) / 2, side = y1 - y0 - 2 * w, mid = x0 + half;
+        float len = p * (half + side + half);
+        int bottom = Math.round(Math.min(len, half));
+        if (bottom > 0) g.fill(mid - bottom, y1 - w, mid + bottom, y1, line);
+        int up = Math.round(Math.clamp(len - half, 0f, side));
+        if (up > 0) {
+            g.fill(x0, y1 - w - up, x0 + w, y1 - w, line);
+            g.fill(x1 - w, y1 - w - up, x1, y1 - w, line);
+        }
+        int top = Math.round(Math.clamp(len - half - side, 0f, half));
+        if (top > 0) {
+            g.fill(x0, y0, x0 + top, y0 + w, line);
+            g.fill(x1 - top, y0, x1, y0 + w, line);
+        }
     }
 
     private static void ring(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int w, int argb) {

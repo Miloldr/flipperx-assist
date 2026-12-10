@@ -37,7 +37,8 @@ public abstract class ContainerScreenMixin {
                 if (slot.index != step.slot()) continue;
                 int x = ((AbstractContainerScreenAccessor) self).bzassist$getLeftPos() + slot.x;
                 int y = ((AbstractContainerScreenAccessor) self).bzassist$getTopPos() + slot.y;
-                AssistHud.renderHighlight(graphics, self, x, y, "right".equals(step.click()));
+                AssistHud.renderHighlight(graphics, self, x, y, "right".equals(step.click()),
+                        step.coolStart(), step.coolEnd());
                 drawn = true;
                 break;
             }

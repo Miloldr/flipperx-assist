@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -49,6 +50,9 @@ public final class Updater {
     private static volatile String installedContent;
     private static volatile Path pending;
     private static volatile String pendingVersion;
+    private static volatile String failure;
+    private static volatile String failedVersion;
+    private static final AtomicBoolean installing = new AtomicBoolean();
 
     public static final class UpdateException extends RuntimeException {
         public UpdateException(String message) {
@@ -58,13 +62,24 @@ public final class Updater {
 
     private Updater() {}
 
-    public static void init() {
+    public static void init(String tried, String triedDir) {
         try {
             installed = findInstalledJar();
             if (installed == null) return;
             hash(installed);
-            pruneOlder(installed, VersionCheck.current());
-            Path found = newestPending(installed.getParent(), VersionCheck.current());
+            String current = VersionCheck.current();
+            Path otherDir = null;
+            try {
+                if (triedDir != null && !triedDir.isEmpty()) otherDir = Path.of(triedDir);
+            } catch (RuntimeException ignored) {
+            }
+            String[] failed = failure(installed, current, tried, otherDir);
+            if (failed != null) {
+                failure = failed[0];
+                failedVersion = failed[1];
+            }
+            pruneOlder(installed, current);
+            Path found = newestPending(installed.getParent(), current);
             if (found != null) {
                 pending = found;
                 pendingVersion = versionOf(found);
@@ -133,6 +148,72 @@ public final class Updater {
         return pendingVersion;
     }
 
+    public static String failure() {
+        return failure;
+    }
+
+    public static String failedVersion() {
+        return failedVersion;
+    }
+
+    public static String where() {
+        Path jar = installed;
+        return jar == null ? null : where(jar);
+    }
+
+    public static String installedDir() {
+        Path jar = installed;
+        return jar == null || jar.getParent() == null ? null : jar.getParent().toString();
+    }
+
+    public static String[] failure(Path running, String current, String tried, Path triedDir) {
+        Path dir = running.getParent();
+        String waiting = null;
+        for (Path p : list(dir, PREFIX + "*" + PENDING)) {
+            String version = versionOf(p);
+            if (version != null && VersionCheck.compare(version, current) > 0
+                    && (waiting == null || VersionCheck.compare(version, waiting) > 0)) {
+                waiting = version;
+            }
+        }
+        if (waiting != null) return new String[]{waiting.equals(tried) ? "not_installed" : "not_run", waiting};
+        if (tried == null || tried.isEmpty() || VersionCheck.compare(tried, current) <= 0) return null;
+        if (triedDir != null && !triedDir.equals(dir) && hasVersion(triedDir, tried)) return null;
+        for (Path p : list(dir, "*.jar")) {
+            if (p.equals(running)) continue;
+            String version = versionOf(p);
+            if (version != null && VersionCheck.compare(version, current) > 0) return new String[]{"shadowed", tried};
+        }
+        return new String[]{"lost", tried};
+    }
+
+    private static boolean hasVersion(Path dir, String atLeast) {
+        for (Path p : list(dir, "*.jar")) {
+            String version = versionOf(p);
+            if (version != null && VersionCheck.compare(version, atLeast) >= 0) return true;
+        }
+        return false;
+    }
+
+    public static String where(Path jar) {
+        String path = jar.toAbsolutePath().toString().replace('\\', '/').toLowerCase(java.util.Locale.ROOT);
+        String[][] known = {{"/.lunarclient/", "lunar"}, {"prismlauncher", "prism"}, {"polymc", "polymc"},
+                {"multimc", "multimc"}, {"modrinthapp", "modrinth"}, {"com.modrinth.theseus", "modrinth"},
+                {"curseforge", "curseforge"}, {"/.feather/", "feather"}, {"badlion", "badlion"},
+                {"atlauncher", "atlauncher"}, {"gdlauncher", "gdlauncher"}, {"/.tlauncher/", "tlauncher"},
+                {"/.minecraft/", "minecraft"}, {"/minecraft/", "minecraft"}};
+        String launcher = "other";
+        for (String[] k : known) {
+            if (path.contains(k[0])) {
+                launcher = k[1];
+                break;
+            }
+        }
+        int name = path.lastIndexOf('/');
+        boolean mods = name >= 0 && path.substring(0, name).endsWith("/mods");
+        return launcher + (mods ? "" : "-notmods");
+    }
+
     public static CompletableFuture<Void> download(VersionCheck.Release release) {
         Path jar = installed;
         if (jar == null) {
@@ -174,6 +255,7 @@ public final class Updater {
         Path from = pending;
         Path old = installed;
         if (from == null || old == null || !Files.exists(from)) return;
+        if (!installing.compareAndSet(false, true)) return;
         try {
             apply(old, from, targetFor(from));
         } catch (IOException | RuntimeException ignored) {

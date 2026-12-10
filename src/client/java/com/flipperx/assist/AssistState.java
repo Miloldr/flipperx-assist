@@ -24,17 +24,41 @@ public final class AssistState {
         }
     }
 
+    public record Guard(java.util.Set<Integer> block, String button) {
+        public static final Guard NONE = new Guard(java.util.Set.of(), null);
+
+        static Guard from(com.google.gson.JsonElement e) {
+            if (e == null || !e.isJsonObject()) return NONE;
+            JsonObject o = e.getAsJsonObject();
+            java.util.Set<Integer> block = new java.util.HashSet<>();
+            if (o.has("block") && o.get("block").isJsonArray()) {
+                for (var v : o.getAsJsonArray("block")) {
+                    if (v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber()) block.add(v.getAsInt());
+                }
+            }
+            String button = o.has("button") && o.get("button").isJsonPrimitive() ? o.get("button").getAsString() : null;
+            if (!"left".equals(button) && !"right".equals(button)) button = null;
+            return block.isEmpty() && button == null ? NONE : new Guard(java.util.Set.copyOf(block), button);
+        }
+
+        public boolean empty() {
+            return block.isEmpty() && button == null;
+        }
+    }
+
     public record Step(String kind, String text, int slot, String click,
                        String label, String hint, String itemId, String itemName, String icon,
                        ItemIcon.Look look, SignOf signOf, long keepMs, Map<Integer, String> depositSlots,
-                       long coolStart, long coolEnd) {
+                       long coolStart, long coolEnd, Guard guard) {
         public static final Step NONE =
-                new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0, Map.of(), 0, 0);
+                new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0, Map.of(), 0, 0,
+                        Guard.NONE);
 
         public Step(String kind, String text, int slot, String click, String label, String hint, String itemId,
                     String itemName, String icon, ItemIcon.Look look, SignOf signOf, long keepMs,
                     Map<Integer, String> depositSlots) {
-            this(kind, text, slot, click, label, hint, itemId, itemName, icon, look, signOf, keepMs, depositSlots, 0, 0);
+            this(kind, text, slot, click, label, hint, itemId, itemName, icon, look, signOf, keepMs, depositSlots, 0, 0,
+                    Guard.NONE);
         }
 
         public static Step from(JsonObject o) {
@@ -59,7 +83,8 @@ public final class AssistState {
                             ? Math.max(0, Math.min(3_000, o.get("keep_ms").getAsLong())) : 0,
                     readDepositSlots(o),
                     left > 0 ? now + left - of : 0,
-                    left > 0 ? now + left : 0);
+                    left > 0 ? now + left : 0,
+                    Guard.from(o.get("guard")));
         }
 
         public boolean cooling(long now) {
@@ -96,7 +121,7 @@ public final class AssistState {
             boolean same = current != null && itemId != null && itemId.equals(current.itemId);
             return new Step(kind, text, atSlot, click, label, hint, itemId,
                     same ? current.itemName : itemName, same ? current.icon : icon,
-                    same ? current.look : look, signOf, keepMs, depositSlots, coolStart, coolEnd);
+                    same ? current.look : look, signOf, keepMs, depositSlots, coolStart, coolEnd, guard);
         }
 
         public boolean reads(Step other) {

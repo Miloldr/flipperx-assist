@@ -98,6 +98,13 @@ tasks.register('chatCheck', JavaExec) {
 }
 tasks.named('check') { dependsOn 'chatCheck' }
 
+tasks.register('guardCheck', JavaExec) {
+    dependsOn checkClasses
+    classpath = sourceSets.check.runtimeClasspath
+    mainClass = 'GuardCheck'
+}
+tasks.named('check') { dependsOn 'guardCheck' }
+
 tasks.register('updateCheck', JavaExec) {
     dependsOn checkClasses
     classpath = sourceSets.check.runtimeClasspath

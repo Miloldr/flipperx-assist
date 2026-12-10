@@ -28,6 +28,7 @@ public final class ModConfig {
     public String signHelper;
     public boolean supersign = false;
     public boolean gotoButton = false;
+    public boolean blockMisclicks = false;
     public boolean tabFill = false;
     public int tabFills = 0;
     public boolean npcRoute = false;

@@ -1,0 +1,111 @@
+package com.flipperx.assist.game;
+
+import com.flipperx.assist.AssistClient;
+import com.flipperx.assist.AssistState;
+import com.flipperx.assist.AssistState.Step;
+import com.flipperx.assist.hud.AssistHud;
+import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.Slot;
+
+public final class Misclick {
+    public static final int OVERRIDE_CLICKS = 3;
+    private static final long OVERRIDE_WINDOW_MS = 4000;
+    private static final long SHOW_MS = 900;
+    private static final long BLINK_MS = 150;
+    private static final int RED = 0xE5484D;
+
+    private static int lastSlot = -1;
+    private static int count;
+    private static long lastAt;
+    private static Step lastStep;
+    private static int shownSlot = -1;
+    private static long shownAt;
+    private static AbstractContainerScreen<?> shownMenu;
+
+    private Misclick() {}
+
+    public static boolean press(AbstractContainerScreen<?> menu, double x, double y, int button) {
+        AssistClient client = AssistClient.get();
+        if (client == null || !client.misclickOn() || (button != 0 && button != 1)) return false;
+        AssistState state = AssistClient.state();
+        if (!state.running() || !state.current()) return false;
+        Step step = state.step();
+        if (!step.isClick() || step.slot() < 0 || step.guard().empty()) return false;
+        Slot slot = slotAt(menu, x, y);
+        if (slot == null) return false;
+        if (!wrong(step, slot.index, button)) {
+            lastSlot = -1;
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (slot.index == lastSlot && step.reads(lastStep) && now - lastAt <= OVERRIDE_WINDOW_MS) count++;
+        else count = 1;
+        lastSlot = slot.index;
+        lastAt = now;
+        lastStep = step;
+        boolean pass = count >= OVERRIDE_CLICKS;
+        client.reportMisclick(slot.index, step, button, pass);
+        if (pass) {
+            lastSlot = -1;
+            shownSlot = -1;
+            return false;
+        }
+        shownSlot = slot.index;
+        shownAt = now;
+        shownMenu = menu;
+        return true;
+    }
+
+    public static boolean wrong(Step step, int slot, int button) {
+        if (!step.isClick() || step.slot() < 0) return false;
+        if (slot == step.slot()) {
+            return step.guard().button() != null && !step.guard().button().equals(button == 1 ? "right" : "left");
+        }
+        return step.guard().block().contains(slot);
+    }
+
+    public static void render(GuiGraphicsExtractor g, AbstractContainerScreen<?> menu, Step step) {
+        long since = System.currentTimeMillis() - shownAt;
+        if (shownSlot < 0 || menu != shownMenu || since > SHOW_MS) return;
+        AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) menu;
+        int left = acc.bzassist$getLeftPos(), top = acc.bzassist$getTopPos();
+        float fade = 1f - since / (float) SHOW_MS;
+        for (Slot slot : menu.getMenu().slots) {
+            if (slot.index == shownSlot) cross(g, left + slot.x, top + slot.y, fade);
+            if (step.isClick() && slot.index == step.slot() && (since / BLINK_MS) % 2 == 0) {
+                flash(g, left + slot.x, top + slot.y, fade);
+            }
+        }
+    }
+
+    private static void cross(GuiGraphicsExtractor g, int x, int y, float fade) {
+        g.fill(x, y, x + 16, y + 16, AssistHud.argb(RED, 0.35f * fade));
+        int line = AssistHud.argb(RED, fade);
+        for (int i = 0; i < 16; i++) {
+            g.fill(x + i, y + i, x + Math.min(16, i + 2), y + i + 1, line);
+            g.fill(x + Math.max(0, 14 - i), y + i, x + 16 - i, y + i + 1, line);
+        }
+    }
+
+    private static void flash(GuiGraphicsExtractor g, int x, int y, float fade) {
+        int c = AssistHud.argb(0xFFFFFF, 0.9f * fade);
+        g.fill(x - 2, y - 2, x + 18, y, c);
+        g.fill(x - 2, y + 16, x + 18, y + 18, c);
+        g.fill(x - 2, y, x, y + 16, c);
+        g.fill(x + 16, y, x + 18, y + 16, c);
+    }
+
+    private static Slot slotAt(AbstractContainerScreen<?> menu, double x, double y) {
+        AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) menu;
+        int left = acc.bzassist$getLeftPos(), top = acc.bzassist$getTopPos();
+        for (Slot slot : menu.getMenu().slots) {
+            if (!slot.isActive()) continue;
+            int sx = left + slot.x, sy = top + slot.y;
+            if (x >= sx - 1 && x < sx + 17 && y >= sy - 1 && y < sy + 17) return slot;
+        }
+        return null;
+    }
+}

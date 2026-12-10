@@ -1,0 +1,36 @@
+import com.flipperx.assist.AssistState.Step;
+import com.flipperx.assist.game.Misclick;
+import com.google.gson.JsonParser;
+
+public class GuardCheck {
+    static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    static Step step(String json) {
+        return Step.from(JsonParser.parseString(json).getAsJsonObject());
+    }
+
+    public static void main(String[] args) {
+        Step sell = step("{\"kind\":\"click\",\"slot\":16,\"click\":\"right\",\"label\":\"Right click Create Sell Offer\","
+                + "\"guard\":{\"block\":[15],\"button\":\"right\"}}");
+        check(sell.guard().block().contains(15) && "right".equals(sell.guard().button()), "The guard is read");
+        check(Misclick.wrong(sell, 15, 0), "Create Buy Order beside it is refused");
+        check(Misclick.wrong(sell, 16, 0), "A left click on a right click step is refused");
+        check(!Misclick.wrong(sell, 16, 1), "The right click goes through");
+        check(!Misclick.wrong(sell, 13, 0), "A slot the server did not name goes through");
+
+        Step ahead = step("{\"kind\":\"click\",\"label\":\"Click Best Offer -0.1\",\"guard\":{\"block\":[10,12,14,16]}}");
+        Step placed = ahead.ahead(12, Step.NONE);
+        check(placed.guard().block().size() == 4, "A step sent ahead keeps its guard where it lands");
+        check(!Misclick.wrong(placed, 12, 0), "Its own slot is never refused by the block list");
+        check(Misclick.wrong(placed, 14, 1), "The other price options are");
+
+        Step bare = step("{\"kind\":\"click\",\"slot\":16}");
+        check(bare.guard().empty() && !Misclick.wrong(bare, 15, 0), "No guard, nothing refused");
+        check(step("{\"kind\":\"click\",\"slot\":3,\"guard\":{\"button\":\"middle\",\"block\":[\"x\"]}}").guard().empty(),
+                "Anything unknown in a guard is dropped");
+        check(!Misclick.wrong(step("{\"kind\":\"wait\",\"guard\":{\"block\":[1]}}"), 1, 0), "Only click steps");
+        System.out.println("GuardCheck passed");
+    }
+}

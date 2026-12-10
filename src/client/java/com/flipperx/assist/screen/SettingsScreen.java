@@ -108,7 +108,7 @@ public final class SettingsScreen extends Screen {
     private static final int COLOR_ROW = LINE + 5 + PREVIEW_H + 8;
 
     private static int serverTop() {
-        return COLOR_ROW + ROW * 4 + 4 + 1 + 5 + ROW * 7 + noteHeight() + 4 + 1 + KEYS_H + 5;
+        return COLOR_ROW + ROW * 4 + 4 + 1 + 5 + ROW * 8 + noteHeight() + 4 + 1 + KEYS_H + 5;
     }
 
     private static int bodyHeight() {
@@ -337,6 +337,9 @@ public final class SettingsScreen extends Screen {
         helperRow(g, f, "Go to button after a cancel", "goto", cfg.gotoButton, right, left, y, mouseX, mouseY);
         y += ROW;
 
+        helperRow(g, f, "Block misclicks", "misclick", cfg.blockMisclicks, right, left, y, mouseX, mouseY);
+        y += ROW;
+
         String note = helpersNote();
         if (note != null && noteShown) {
             g.text(f, note, left, y + 1, color(AssistHud.AMBER), false);
@@ -560,6 +563,7 @@ public final class SettingsScreen extends Screen {
         switch (helper) {
             case "autocommand" -> assist.setAutocommand(on);
             case "goto" -> assist.setGoto(on, this);
+            case "misclick" -> assist.setMisclick(on);
             default -> assist.tabFill(on);
         }
     }
@@ -666,18 +670,20 @@ public final class SettingsScreen extends Screen {
         cfg.highlightWidth = Look.DEFAULT.width();
         cfg.highlightPulse = Look.DEFAULT.pulse().name();
         boolean hadTab = cfg.tabFill, hadSign = cfg.autosign || cfg.supersign;
-        boolean hadCommand = cfg.autocommand, hadGoto = cfg.gotoButton;
+        boolean hadCommand = cfg.autocommand, hadGoto = cfg.gotoButton, hadMisclick = cfg.blockMisclicks;
         cfg.tabFill = false;
         cfg.signMode("off");
         cfg.supersign = false;
         cfg.autocommand = false;
         cfg.gotoButton = false;
+        cfg.blockMisclicks = false;
         cfg.save();
         AssistClient assist = AssistClient.get();
         if (assist != null && hadTab) assist.helperChanged("tab_fill", false);
         if (assist != null && hadSign) assist.helperChanged("autosign", false);
         if (assist != null && hadCommand) assist.helperChanged("autocommand", false);
         if (assist != null && hadGoto) assist.helperChanged("goto", false);
+        if (assist != null && hadMisclick) assist.helperChanged("misclick", false);
         hex.setValue(cfg.highlightColor);
         if (cfg.npcRoute) setNpcRoute(false);
         capturing = null;

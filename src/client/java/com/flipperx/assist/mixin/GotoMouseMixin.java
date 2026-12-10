@@ -3,6 +3,7 @@ package com.flipperx.assist.mixin;
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.GotoButton;
+import com.flipperx.assist.game.Misclick;
 import com.flipperx.assist.screen.HeldMenu;
 
 import net.minecraft.client.Minecraft;
@@ -31,6 +32,10 @@ public abstract class GotoMouseMixin {
         MouseHandler self = (MouseHandler) (Object) this;
         double x = self.getScaledXPos(mc.getWindow()), y = self.getScaledYPos(mc.getWindow());
         if (menu != null && AssistClient.gotoPress(menu, x, y, info.button(), screen == menu ? "mouse" : "held")) {
+            ci.cancel();
+            return;
+        }
+        if (menu != null && screen == menu && Misclick.press(menu, x, y, info.button())) {
             ci.cancel();
             return;
         }

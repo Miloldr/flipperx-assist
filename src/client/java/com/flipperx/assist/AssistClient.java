@@ -764,6 +764,29 @@ public class AssistClient implements ClientModInitializer {
         return config.gotoButton && allowed("goto") && Location.skyBlock();
     }
 
+    public boolean misclickOn() {
+        return config.blockMisclicks && Location.skyBlock();
+    }
+
+    public void setMisclick(boolean on) {
+        if (config.blockMisclicks == on) return;
+        config.blockMisclicks = on;
+        config.save();
+        helperChanged("misclick", on);
+    }
+
+    public void reportMisclick(int slot, AssistState.Step step, int button, boolean passed) {
+        if (!STATE.linked() || !socket.connected()) return;
+        JsonObject o = new JsonObject();
+        o.addProperty("type", "misclick");
+        o.addProperty("slot", slot);
+        o.addProperty("target", step.slot());
+        o.addProperty("label", step.label());
+        o.addProperty("button", button);
+        o.addProperty("passed", passed);
+        socket.send(o);
+    }
+
     public static JsonObject gotoReport(Screen screen) {
         AssistClient client = instance;
         return client == null ? null : GotoButton.report(screen, client.gotoOn());

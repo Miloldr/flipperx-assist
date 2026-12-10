@@ -5,6 +5,7 @@ import com.flipperx.assist.AssistState;
 import com.flipperx.assist.AssistState.Step;
 import com.flipperx.assist.game.GotoButton;
 import com.flipperx.assist.game.Location;
+import com.flipperx.assist.game.Misclick;
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.ProfitPops;
 
@@ -53,6 +54,7 @@ public abstract class ContainerScreenMixin {
             }
         }
         if (!drawn) AssistHud.clearHighlight();
+        if (Location.skyBlock()) Misclick.render(graphics, self, step);
         if (self instanceof InventoryScreen && AssistHud.showingDeposits(state)) {
             int left = ((AbstractContainerScreenAccessor) self).bzassist$getLeftPos();
             int top = ((AbstractContainerScreenAccessor) self).bzassist$getTopPos();

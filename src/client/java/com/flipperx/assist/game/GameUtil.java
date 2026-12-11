@@ -132,4 +132,10 @@ public final class GameUtil {
         }
         return name;
     }
+
+    public static boolean sameItem(ItemStack a, ItemStack b) {
+        if (a == null || b == null || a.isEmpty() || b.isEmpty() || a.getItem() != b.getItem()) return false;
+        String name = itemName(a);
+        return !name.isEmpty() && name.equals(itemName(b));
+    }
 }

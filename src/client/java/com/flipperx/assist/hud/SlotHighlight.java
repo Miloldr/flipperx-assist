@@ -4,7 +4,11 @@ import com.flipperx.assist.config.ModConfig;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -90,15 +94,71 @@ public final class SlotHighlight {
         else ring(g, x0, y0, x1, y1, w, line);
     }
 
+    public void drawArea(GuiGraphicsExtractor g, Object screen, int slotX, int slotY, List<int[]> slots, Look look,
+                         boolean right, long coolStart, long coolEnd) {
+        long now = System.currentTimeMillis();
+        if (slots.size() < 2 || (now < coolEnd && coolEnd > coolStart)) {
+            draw(g, screen, slotX, slotY, look, right, coolStart, coolEnd);
+            return;
+        }
+        lastNs = System.nanoTime();
+        if (Float.isNaN(x) || this.screen != screen || slotX != targetX || slotY != targetY) movedAt = now;
+        x = slotX; y = slotY;
+        targetX = slotX; targetY = slotY;
+        this.screen = screen;
+        int rgb = right ? look.rightRgb() : look.rgb();
+        List<int[]> rects = new ArrayList<>(slots.size());
+        for (int[] s : slots) rects.add(new int[]{s[0] - 1, s[1] - 1, s[0] + 17, s[1] + 17});
+        area(g, rects, look.width(), look.fill() ? AssistHud.argb(rgb, 0.25f) : 0,
+                AssistHud.argb(rgb, alpha(look.pulse(), now)), SLOT_BG, 1);
+    }
+
     public void clear() {
         x = Float.NaN;
         screen = null;
     }
 
-    static void drawDeposit(GuiGraphicsExtractor g, int x, int y) {
-        int gold = 0xFFD05A;
-        g.fill(x, y, x + 16, y + 16, AssistHud.argb(gold, 0.17f));
-        ring(g, x - 1, y - 1, x + 17, y + 17, 1, AssistHud.argb(gold, 1f));
+    static final int GOLD = 0xFFD05A;
+    static final int SLOT_BG = 0xFF8B8B8B;
+    static final int HOTBAR_BG = 0x7A000000;
+
+    static void drawDeposits(GuiGraphicsExtractor g, List<int[]> rects, int mask, int seam) {
+        area(g, rects, 1, AssistHud.argb(GOLD, 0.17f), AssistHud.argb(GOLD, 1f), mask, seam);
+    }
+
+    static void area(GuiGraphicsExtractor g, List<int[]> rects, int w, int fill, int line, int mask, int seam) {
+        Set<Long> at = new HashSet<>();
+        for (int[] r : rects) at.add(key(r[0], r[1]));
+        for (int[] r : rects) {
+            int x0 = r[0], y0 = r[1], x1 = r[2], y1 = r[3], cw = x1 - x0, ch = y1 - y0;
+            boolean up = at.contains(key(x0, y0 - ch)), down = at.contains(key(x0, y1));
+            boolean left = at.contains(key(x0 - cw, y0)), right = at.contains(key(x1, y0));
+            int mx0 = left ? x0 + seam : x0, mx1 = right ? x1 - seam : x1;
+            if (left) g.fill(x0, y0, x0 + seam, y1, mask);
+            if (right) g.fill(x1 - seam, y0, x1, y1, mask);
+            if (up) g.fill(mx0, y0, mx1, y0 + seam, mask);
+            if (down) g.fill(mx0, y1 - seam, mx1, y1, mask);
+            int[] xs = {x0, x0 + w, x1 - w, x1}, ys = {y0, y0 + w, y1 - w, y1};
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 3; col++) {
+                    boolean edge;
+                    if (row == 1 && col == 1) edge = false;
+                    else if (row == 1) edge = !(col == 0 ? left : right);
+                    else if (col == 1) edge = !(row == 0 ? up : down);
+                    else {
+                        boolean v = row == 0 ? up : down, h = col == 0 ? left : right;
+                        int dx = col == 0 ? x0 - cw : x1, dy = row == 0 ? y0 - ch : y1;
+                        edge = !v || !h || !at.contains(key(dx, dy));
+                    }
+                    int c = edge ? line : fill;
+                    if (c != 0) g.fill(xs[col], ys[row], xs[col + 1], ys[row + 1], c);
+                }
+            }
+        }
+    }
+
+    private static long key(int x, int y) {
+        return (long) x << 32 | (y & 0xFFFFFFFFL);
     }
 
     private float alpha(Pulse pulse, long now) {

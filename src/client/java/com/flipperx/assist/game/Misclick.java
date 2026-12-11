@@ -8,7 +8,11 @@ import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public final class Misclick {
     public static final int OVERRIDE_CLICKS = 3;
@@ -36,7 +40,7 @@ public final class Misclick {
         if (!step.isClick() || step.slot() < 0 || step.guard().empty()) return false;
         Slot slot = slotAt(menu, x, y);
         if (slot == null) return false;
-        if (!wrong(step, slot.index, button)) {
+        if (!wrong(step, slot.index, button) || (slot.index != step.slot() && sameStack(menu, step.slot(), slot))) {
             lastSlot = -1;
             return false;
         }
@@ -57,6 +61,34 @@ public final class Misclick {
         shownAt = now;
         shownMenu = menu;
         return true;
+    }
+
+    public static List<Slot> targets(AbstractContainerScreen<?> menu, int index) {
+        Slot target = null;
+        for (Slot slot : menu.getMenu().slots) {
+            if (slot.index == index) target = slot;
+        }
+        if (target == null) return List.of();
+        if (!inventory(target) || target.getItem().isEmpty()) return List.of(target);
+        List<Slot> out = new ArrayList<>();
+        for (Slot slot : menu.getMenu().slots) {
+            if (slot == target || (slot.isActive() && inventory(slot) && GameUtil.sameItem(slot.getItem(), target.getItem()))) {
+                out.add(slot);
+            }
+        }
+        return out;
+    }
+
+    private static boolean sameStack(AbstractContainerScreen<?> menu, int index, Slot clicked) {
+        if (!inventory(clicked)) return false;
+        for (Slot slot : menu.getMenu().slots) {
+            if (slot.index == index) return inventory(slot) && GameUtil.sameItem(slot.getItem(), clicked.getItem());
+        }
+        return false;
+    }
+
+    private static boolean inventory(Slot slot) {
+        return slot.container instanceof Inventory && slot.getContainerSlot() < 36;
     }
 
     public static boolean wrong(Step step, int slot, int button) {

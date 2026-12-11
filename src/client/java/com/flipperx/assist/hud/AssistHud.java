@@ -535,15 +535,30 @@ public final class AssistHud {
         Step step = state.step();
         int x = g.guiWidth() / 2 - 88;
         int y = g.guiHeight() - 19;
+        List<int[]> rects = new ArrayList<>();
         for (int i = 0; i < 9; i++) {
-            renderDepositSlot(g, step, i, player.getInventory().getItem(i), x + i * 20, y);
+            if (!isDeposit(step, i, player.getInventory().getItem(i))) continue;
+            int sx = x + i * 20;
+            rects.add(new int[]{sx - 2, y - 2, sx + 18, y + 18});
         }
+        SlotHighlight.drawDeposits(g, rects, SlotHighlight.HOTBAR_BG, 2);
     }
 
-    public static void renderDepositSlot(GuiGraphicsExtractor g, Step step, int index, ItemStack stack, int x, int y) {
+    public static boolean isDeposit(Step step, int index, ItemStack stack) {
         String name = step.depositSlots().get(index);
-        if (name == null || stack.isEmpty() || !name.equals(GameUtil.itemName(stack))) return;
-        SlotHighlight.drawDeposit(g, x, y);
+        return name != null && !stack.isEmpty() && name.equals(GameUtil.itemName(stack));
+    }
+
+    public static void renderDepositSlots(GuiGraphicsExtractor g, List<int[]> slots) {
+        List<int[]> rects = new ArrayList<>(slots.size());
+        for (int[] s : slots) rects.add(new int[]{s[0] - 1, s[1] - 1, s[0] + 17, s[1] + 17});
+        SlotHighlight.drawDeposits(g, rects, SlotHighlight.SLOT_BG, 1);
+    }
+
+    public static void renderHighlightArea(GuiGraphicsExtractor g, Screen screen, int slotX, int slotY,
+                                           List<int[]> slots, boolean right, long coolStart, long coolEnd) {
+        HIGHLIGHT.drawArea(g, screen, slotX, slotY, slots, SlotHighlight.Look.of(ModConfig.get()), right,
+                coolStart, coolEnd);
     }
 
     public static void clearHighlight() {

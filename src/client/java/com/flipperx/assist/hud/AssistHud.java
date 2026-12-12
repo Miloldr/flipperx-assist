@@ -104,7 +104,7 @@ public final class AssistHud {
         ModConfig cfg = ModConfig.get();
         float s = 1f;
         int full = full(g, s);
-        boolean manual = cfg.hudX >= 0 && (dragging || !coversMenu(g, cfg, full));
+        boolean manual = cfg.hudX >= 0;
         int room = room(g, manual, full, s);
         boolean beside = room >= MIN_WIDTH;
         int guiScale = mc.getWindow().getGuiScale();
@@ -464,27 +464,8 @@ public final class AssistHud {
         return Math.min(MAX_WIDTH, Math.max(80, (int) (g.guiWidth() / s) - 8));
     }
 
-    private static boolean coversMenu(GuiGraphicsExtractor g, ModConfig cfg, int full) {
-        if (!(GameUtil.shownScreen() instanceof AbstractContainerScreen<?> cs)) return false;
-        AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) cs;
-        int height = Float.isNaN(ph) ? LINE * 6 : Math.round(ph);
-        int x = Math.clamp(cfg.hudX, 0, Math.max(0, g.guiWidth() - full));
-        int y = Math.clamp(cfg.hudY, 0, Math.max(0, g.guiHeight() - height));
-        int left = acc.bzassist$getLeftPos(), top = acc.bzassist$getTopPos();
-        return x < left + acc.bzassist$getImageWidth() && x + full > left
-                && y < top + acc.bzassist$getImageHeight() && y + height > top;
-    }
-
     private static int[] menuRect(GuiGraphicsExtractor g) {
-        int left = (g.guiWidth() - MENU_W) / 2, top = (g.guiHeight() - MENU_H) / 2;
-        if (GameUtil.shownScreen() instanceof AbstractContainerScreen<?> cs) {
-            AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) cs;
-            int l = acc.bzassist$getLeftPos(), w = acc.bzassist$getImageWidth();
-            if (l < left || l + w > left + MENU_W) {
-                return new int[]{l, acc.bzassist$getTopPos(), w};
-            }
-        }
-        return new int[]{left, top, MENU_W};
+        return new int[]{(g.guiWidth() - MENU_W) / 2, (g.guiHeight() - MENU_H) / 2, MENU_W};
     }
 
     private static int room(GuiGraphicsExtractor g, boolean manual, int full, float s) {

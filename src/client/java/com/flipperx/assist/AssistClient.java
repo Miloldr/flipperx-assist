@@ -378,6 +378,8 @@ public class AssistClient implements ClientModInitializer {
         }
         wasInWorld = true;
         leftWorldAt = 0;
+        var open = GameUtil.currentScreen();
+        if (open != null && !(open instanceof ChatScreen)) sentCommand = null;
         Connection connection = client.player.connection.getConnection();
         if (connection != gameConnection) {
             gameConnection = connection;

@@ -34,6 +34,7 @@
     "CoflWebSocketMixin",
     "CoflGuardMixin",
     "CoflSignMixin",
+    "CoflBazaarAssistMixin",
     "BtrBzMixin",
     "BtrBzNotifyMixin",
     "BtrBzHighlightMixin",

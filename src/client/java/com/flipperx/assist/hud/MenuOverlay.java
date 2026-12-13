@@ -22,6 +22,7 @@ public final class MenuOverlay {
 
     public static void draw(GuiGraphicsExtractor graphics, AbstractContainerScreen<?> self, int mouseX, int mouseY) {
         AssistState state = AssistClient.state();
+        com.flipperx.assist.game.BazaarMenus.open();
         Step step = state.step();
         AssistClient client = AssistClient.get();
         boolean gotoOn = client != null && client.gotoOn();

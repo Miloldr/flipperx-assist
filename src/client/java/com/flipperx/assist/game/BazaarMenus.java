@@ -22,6 +22,9 @@ public final class BazaarMenus {
     private static volatile long seenAt;
     private static volatile boolean seenOpen;
 
+    private static final long SIGN_MS = 30_000;
+    private static volatile long openAt;
+
     public static boolean open() {
         Screen screen = GameUtil.currentScreen();
         long now = System.currentTimeMillis();
@@ -30,7 +33,13 @@ public final class BazaarMenus {
         seen = screen;
         seenAt = now;
         seenOpen = open;
+        if (open) openAt = now;
         return open;
+    }
+
+    public static boolean signFromBazaar() {
+        return GameUtil.currentScreen() instanceof net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen
+                && System.currentTimeMillis() - openAt < SIGN_MS;
     }
 
     private static boolean read(Screen screen) {

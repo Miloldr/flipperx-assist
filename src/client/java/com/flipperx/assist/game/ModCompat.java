@@ -50,7 +50,9 @@ public final class ModCompat {
             new Hook("skycofl", "com.coflnet.CoflModClient", "CoflMessageMixin", "bzassist$price"),
             new Hook("skycofl", "com.coflnet.config.AngryCoopProtectionManager", "CoflGuardMixin", "bzassist$off"),
             new Hook("skycofl", "com.coflnet.config.DefaultBinPriceProtectionManager", "CoflGuardMixin", "bzassist$off"),
-            new Hook("skycofl", "com.coflnet.core.SignGuidance", "CoflSignMixin", "bzassist$guide"));
+            new Hook("skycofl", "com.coflnet.core.SignGuidance", "CoflSignMixin", "bzassist$guide"),
+            new Hook("skycofl", "com.coflnet.gui.BazaarAssist", "CoflBazaarAssistMixin", "bzassist$register"),
+            new Hook("skycofl", "com.coflnet.gui.BazaarAssist", "CoflBazaarAssistMixin", "bzassist$guidance"));
     private static final String[] CLICK_PATH = {
             "net.minecraft.client.MouseHandler",
             "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen"};

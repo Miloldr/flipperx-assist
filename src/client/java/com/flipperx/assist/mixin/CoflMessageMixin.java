@@ -27,6 +27,6 @@ public abstract class CoflMessageMixin {
 
     @Inject(method = "findPriceSuggestion()Ljava/lang/String;", at = @At("HEAD"), cancellable = true, require = 0)
     private static void bzassist$price(CallbackInfoReturnable<String> cir) {
-        if (CoflPause.active()) cir.setReturnValue(null);
+        if (CoflPause.active() || BazaarMenus.signFromBazaar()) cir.setReturnValue(null);
     }
 }

@@ -15,6 +15,6 @@ public abstract class CoflSignMixin {
             at = @At("HEAD"), cancellable = true, require = 0)
     private static void bzassist$guide(String fill, String search, String price, String line, String local,
                                        CallbackInfoReturnable<String> cir) {
-        if (CoflPause.active()) cir.setReturnValue(null);
+        if (CoflPause.active() || com.flipperx.assist.game.BazaarMenus.signFromBazaar()) cir.setReturnValue(null);
     }
 }

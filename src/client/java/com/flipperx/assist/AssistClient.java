@@ -22,6 +22,7 @@ import com.flipperx.assist.net.Lag;
 import com.flipperx.assist.net.Reports;
 import com.flipperx.assist.net.StatusCheck;
 import com.flipperx.assist.net.VersionCheck;
+import com.flipperx.assist.port.Port;
 import com.flipperx.assist.screen.Flex;
 import com.flipperx.assist.screen.SettingsScreen;
 import com.flipperx.assist.screen.HeldMenu;
@@ -40,7 +41,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.fabric.api.event.Event;
 
@@ -58,9 +58,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
@@ -325,8 +323,8 @@ public class AssistClient implements ClientModInitializer {
                 "key.bzassist.unlock", Compat.keyboard(), Compat.KEY_O,
                 category));
 
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("bzassist", "panel"),
-                (graphics, tickCounter) -> {
+        Port.get().registerHud(Identifier.fromNamespaceAndPath("bzassist", "panel"),
+                graphics -> {
                     Screen open = GameUtil.shownScreen();
                     if (open instanceof AbstractContainerScreen || open instanceof AbstractSignEditScreen) {
                         return;
@@ -1116,14 +1114,10 @@ public class AssistClient implements ClientModInitializer {
             Minecraft.getInstance().keyboardHandler.setClipboard(text);
             return;
         }
-        SignEditScreenAccessor sign = (SignEditScreenAccessor) screen;
-        String[] lines = sign.bzassist$getMessages();
-        if (sign.bzassist$getLine() != 0 || lines == null || lines.length == 0
+        String[] lines = ((SignEditScreenAccessor) screen).bzassist$getMessages();
+        if (Port.get().signLine(screen) != 0 || lines == null || lines.length == 0
                 || (lines[0] != null && !lines[0].isEmpty())) return;
-        var field = sign.bzassist$getSignField();
-        if (field == null) return;
-        field.selectAll();
-        field.insertText(text);
+        if (!Port.get().fillSign(screen, text)) return;
         if (close && text.equals(lines[0])) {
             maybeReport();
             AbstractContainerScreen<?> menu = signMenu;
@@ -1146,14 +1140,10 @@ public class AssistClient implements ClientModInitializer {
             Minecraft.getInstance().keyboardHandler.setClipboard(text);
             return true;
         }
-        SignEditScreenAccessor sign = (SignEditScreenAccessor) screen;
-        String[] lines = sign.bzassist$getMessages();
-        if (sign.bzassist$getLine() != 0 || lines == null || lines.length == 0
+        String[] lines = ((SignEditScreenAccessor) screen).bzassist$getMessages();
+        if (Port.get().signLine(screen) != 0 || lines == null || lines.length == 0
                 || (lines[0] != null && !lines[0].isEmpty())) return false;
-        var field = sign.bzassist$getSignField();
-        if (field == null) return false;
-        field.selectAll();
-        field.insertText(text);
+        if (!Port.get().fillSign(screen, text)) return false;
         if (close && text.equals(lines[0])) {
             signMenu = null;
             Compat.setScreen(new HeldMenu(menu, HeldMenu.SIGN_MS, signMenuClosedAt, System.currentTimeMillis()));
@@ -2112,7 +2102,7 @@ public class AssistClient implements ClientModInitializer {
                 float pitch = step.has("pitch") ? step.get("pitch").getAsFloat() : 1f;
                 float volume = step.has("volume") ? step.get("volume").getAsFloat() : 1f;
                 int ticks = step.has("delay_ms") ? Math.round(step.get("delay_ms").getAsInt() / 50f) : 0;
-                var instance = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(id), pitch, volume);
+                var instance = Port.get().uiSound(id, pitch, volume);
                 if (ticks > 0) sounds.playDelayed(instance, ticks);
                 else sounds.play(instance);
             }

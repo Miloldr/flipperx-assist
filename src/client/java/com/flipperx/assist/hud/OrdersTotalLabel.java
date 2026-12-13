@@ -1,9 +1,10 @@
-package com.flipperx.assist.mixin;
+package com.flipperx.assist.hud;
 
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.AssistState;
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.game.Location;
+import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -11,32 +12,22 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
-@Mixin(AbstractContainerScreen.class)
-public abstract class OrdersTotalMixin {
+public final class OrdersTotalLabel {
     private static final int TOOLTIP_DROP = 20;
 
-    @Shadow protected int titleLabelX;
-    @Shadow protected int titleLabelY;
-    @Shadow protected int imageWidth;
-    @Shadow protected int leftPos;
-    @Shadow protected int topPos;
+    private OrdersTotalLabel() {}
 
-    @Inject(method = "extractLabels", at = @At("TAIL"))
-    private void bzassist$ordersTotal(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
-        AbstractContainerScreen<?> self = (AbstractContainerScreen<?>) (Object) this;
+    public static void draw(AbstractContainerScreen<?> self, GuiGraphicsExtractor graphics, int mouseX, int mouseY,
+                            int titleLabelX, int titleLabelY) {
         if (!(self instanceof ContainerScreen) || !Location.skyBlock()) return;
         AssistState.OrdersTotal total = AssistClient.state().ordersTotal(
                 GameUtil.strip(self.getTitle().getString()).trim());
         if (total == null) return;
+        AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) self;
+        int leftPos = acc.bzassist$getLeftPos(), topPos = acc.bzassist$getTopPos();
         Font font = Minecraft.getInstance().font;
         int width = font.width(total.text());
-        int x = imageWidth - titleLabelX - width;
+        int x = acc.bzassist$getImageWidth() - titleLabelX - width;
         if (x < titleLabelX + font.width(self.getTitle()) + 4) return;
         graphics.text(font, total.text(), x, titleLabelY, total.color(), false);
         int mx = mouseX - leftPos, my = mouseY - topPos;

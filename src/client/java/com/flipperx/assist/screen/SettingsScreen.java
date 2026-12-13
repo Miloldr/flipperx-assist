@@ -7,6 +7,8 @@ import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.SlotHighlight;
 import com.flipperx.assist.hud.SlotHighlight.Look;
 import com.flipperx.assist.hud.SlotHighlight.Pulse;
+import com.flipperx.assist.port.Port;
+import com.flipperx.assist.port.Ports;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -204,8 +206,8 @@ public final class SettingsScreen extends Screen {
             EditBox box = e.getKey();
             int y = top + e.getValue();
             box.setY(y);
-            box.visible = y >= viewY0 && y + 8 <= viewY1;
-            if (!box.visible && box.isFocused()) setFocused(null);
+            Port.get().visible(box, y >= viewY0 && y + 8 <= viewY1);
+            if (!Port.get().visible(box) && box.isFocused()) setFocused(null);
         }
     }
 
@@ -260,6 +262,16 @@ public final class SettingsScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    public void extractBackground(GuiGraphicsExtractor g) {
+        Port port = Port.get();
+        extractBackground(g, port.mouseX(g), port.mouseY(g), port.partialTick(g));
+    }
+
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Port port = Port.get();
+        extractRenderState(g, port.mouseX(g), port.mouseY(g), port.partialTick(g));
     }
 
     @Override
@@ -393,7 +405,8 @@ public final class SettingsScreen extends Screen {
             g.fill(left, y, right, y + 1, color(AssistHud.BORDER));
         }
 
-        super.extractRenderState(g, mouseX, mouseY, delta);
+        if (Ports.V264) Port.get().renderWidgets(this, g, mouseX, mouseY, delta);
+        else super.extractRenderState(g, mouseX, mouseY, delta);
         g.disableScissor();
         clipY0 = Integer.MIN_VALUE;
         clipY1 = Integer.MAX_VALUE;
@@ -669,18 +682,20 @@ public final class SettingsScreen extends Screen {
         cfg.highlightFill = Look.DEFAULT.fill();
         cfg.highlightWidth = Look.DEFAULT.width();
         cfg.highlightPulse = Look.DEFAULT.pulse().name();
-        boolean hadTab = cfg.tabFill, hadSign = cfg.autosign || cfg.supersign;
+        boolean hadTab = cfg.tabFill;
+        String hadSign = cfg.supersign ? "supersign" : cfg.signMode();
         boolean hadCommand = cfg.autocommand, hadGoto = cfg.gotoButton, hadMisclick = cfg.blockMisclicks;
-        cfg.tabFill = false;
+        ModConfig defaults = new ModConfig();
+        cfg.tabFill = defaults.tabFill;
         cfg.signMode("off");
-        cfg.supersign = false;
+        cfg.supersign = defaults.supersign;
         cfg.autocommand = false;
         cfg.gotoButton = false;
         cfg.blockMisclicks = false;
         cfg.save();
         AssistClient assist = AssistClient.get();
-        if (assist != null && hadTab) assist.helperChanged("tab_fill", false);
-        if (assist != null && hadSign) assist.helperChanged("autosign", false);
+        if (assist != null && hadTab != cfg.tabFill) assist.helperChanged("tab_fill", cfg.tabFill);
+        if (assist != null && !hadSign.equals(cfg.supersign ? "supersign" : cfg.signMode())) assist.helperChanged("autosign", assist.signHelperOn());
         if (assist != null && hadCommand) assist.helperChanged("autocommand", false);
         if (assist != null && hadGoto) assist.helperChanged("goto", false);
         if (assist != null && hadMisclick) assist.helperChanged("misclick", false);

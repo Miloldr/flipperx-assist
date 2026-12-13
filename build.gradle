@@ -56,6 +56,15 @@ tasks.withType(JavaCompile).configureEach {
     it.options.release = javaRelease
 }
 
+tasks.named('jar') {
+    dependsOn ':v264:classes'
+    from { project(':v264').sourceSets.main.output }
+}
+
+tasks.named('sourcesJar') {
+    from { project(':v264').sourceSets.main.allSource }
+}
+
 sourceSets {
     check {
         java.srcDirs 'src/check/java', 'tools'

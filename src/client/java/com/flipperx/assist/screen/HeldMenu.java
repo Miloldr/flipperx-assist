@@ -3,6 +3,7 @@ package com.flipperx.assist.screen;
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
+import com.flipperx.assist.port.Port;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -13,7 +14,6 @@ import net.minecraft.network.chat.Component;
 
 public final class HeldMenu extends Screen {
     public static final long SIGN_MS = 1500;
-    private static final int OFF = -10_000;
     private static final long DIM_AFTER_MS = 40;
     private static final long DIM_FADE_MS = 120;
     private static final int DIM_ALPHA = 0x80;
@@ -59,6 +59,23 @@ public final class HeldMenu extends Screen {
         if (menu != null && !contents(menu, graphics, delta, dimFrom)) menu = null;
     }
 
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        extractBackground(graphics, 0, 0, Port.get().partialTick(graphics));
+    }
+
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        extractRenderState(graphics, 0, 0, Port.get().partialTick(graphics));
+    }
+
+    public static boolean cover(Screen self, GuiGraphicsExtractor graphics, float delta) {
+        if (!(AssistClient.covering(self) instanceof AbstractContainerScreen<?> menu)) return false;
+        if (!drawOver(menu, graphics, delta, AssistClient.coverSince())) {
+            AssistClient.uncover();
+            return false;
+        }
+        return true;
+    }
+
     public static boolean drawOver(AbstractContainerScreen<?> menu, GuiGraphicsExtractor graphics, float delta,
                                    long dimFrom) {
         graphics.nextStratum();
@@ -76,7 +93,7 @@ public final class HeldMenu extends Screen {
 
     private static boolean background(AbstractContainerScreen<?> menu, GuiGraphicsExtractor graphics, float delta) {
         try {
-            menu.extractBackground(graphics, OFF, OFF, delta);
+            Port.get().menuBackground(menu, graphics, delta);
             return true;
         } catch (Throwable t) {
             return false;
@@ -86,7 +103,7 @@ public final class HeldMenu extends Screen {
     private static boolean contents(AbstractContainerScreen<?> menu, GuiGraphicsExtractor graphics, float delta,
                                     long dimFrom) {
         try {
-            menu.extractRenderState(graphics, OFF, OFF, delta);
+            Port.get().menuContents(menu, graphics, delta);
             int alpha = dimAlpha(dimFrom, System.currentTimeMillis());
             if (alpha <= 0) return true;
             AbstractContainerScreenAccessor at = (AbstractContainerScreenAccessor) menu;

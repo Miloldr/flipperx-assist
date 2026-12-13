@@ -1,11 +1,9 @@
-package com.flipperx.assist.mixin;
+package com.flipperx.assist.mixin.legacy;
 
-import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.screen.HeldMenu;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,11 +15,7 @@ public abstract class CoveredSignMixin {
     @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At("HEAD"), cancellable = true)
     private void bzassist$drawMenu(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
                                    CallbackInfo ci) {
-        if (!(AssistClient.covering((Screen) (Object) this) instanceof AbstractContainerScreen<?> menu)) return;
-        if (!HeldMenu.drawOver(menu, graphics, delta, AssistClient.coverSince())) {
-            AssistClient.uncover();
-            return;
-        }
+        if (!HeldMenu.cover((Screen) (Object) this, graphics, delta)) return;
         graphics.extractDeferredElements(mouseX, mouseY, delta);
         ci.cancel();
     }

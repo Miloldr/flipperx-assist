@@ -1,0 +1,30 @@
+plugins {
+    id 'net.fabricmc.fabric-loom'
+    id 'java'
+}
+
+repositories {
+    maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.v264_minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.v264_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.v264_fabric_version}"
+    compileOnly files(rootProject.sourceSets.main.output, rootProject.sourceSets.client.output)
+}
+
+tasks.named('compileJava') {
+    dependsOn ':compileJava', ':compileClientJava'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = "UTF-8"
+    it.options.release = 25
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}

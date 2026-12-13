@@ -1,4 +1,4 @@
-package com.flipperx.assist.mixin;
+package com.flipperx.assist.mixin.legacy;
 
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.game.GotoButton;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AbstractContainerScreen.class)
-public abstract class ContainerScreenMixin {
+public abstract class ContainerRenderMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void bzassist$drawOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
                                       CallbackInfo ci) {

@@ -1,5 +1,6 @@
 package com.flipperx.assist.game;
 
+import com.flipperx.assist.port.Port;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -12,7 +13,6 @@ import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.gui.components.toasts.ToastManager;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
@@ -21,8 +21,6 @@ import net.minecraft.world.item.Item;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.net.URI;
 
 public final class Compat {
@@ -76,18 +74,6 @@ public final class Compat {
     private static final MethodHandle MC_TARGET = GR_TARGET != null ? null
             : find(() -> LOOKUP.findVirtual(Minecraft.class, "getMainRenderTarget",
                     MethodType.methodType(RenderTarget.class)));
-
-    private static final Object TEXTURED = staticField(RenderPipelines.class, "GUI_TEXTURED");
-    private static final MethodHandle BLIT = TEXTURED == null ? null : find(() -> {
-        for (Method m : GuiGraphicsExtractor.class.getMethods()) {
-            Class<?>[] p = m.getParameterTypes();
-            if (m.getName().equals("blit") && p.length == 11 && p[0].isInstance(TEXTURED)
-                    && p[1] == Identifier.class && p[4] == float.class) {
-                return LOOKUP.unreflect(m);
-            }
-        }
-        return null;
-    });
 
     private static final InputConstants.Type KEYBOARD = findKeyboard();
 
@@ -215,13 +201,7 @@ public final class Compat {
     }
 
     public static boolean blitIcon(GuiGraphicsExtractor g, Identifier icon, int x, int y, int tint) {
-        if (BLIT == null) return false;
-        try {
-            BLIT.invoke(g, TEXTURED, icon, x, y, 0f, 0f, 16, 16, 16, 16, tint);
-            return true;
-        } catch (Throwable t) {
-            return false;
-        }
+        return Port.get().blitIcon(g, icon, x, y, tint);
     }
 
     public static Item item(String path) {
@@ -244,15 +224,6 @@ public final class Compat {
             return InputConstants.class.getField(name).getInt(null);
         } catch (ReflectiveOperationException e) {
             return -1;
-        }
-    }
-
-    private static Object staticField(Class<?> owner, String name) {
-        try {
-            Field f = owner.getField(name);
-            return f.get(null);
-        } catch (ReflectiveOperationException e) {
-            return null;
         }
     }
 

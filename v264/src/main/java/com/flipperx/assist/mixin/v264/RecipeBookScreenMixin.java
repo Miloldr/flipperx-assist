@@ -1,4 +1,4 @@
-package com.flipperx.assist.mixin;
+package com.flipperx.assist.mixin.v264;
 
 import com.flipperx.assist.hud.MenuOverlay;
 
@@ -14,8 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(AbstractRecipeBookScreen.class)
 public abstract class RecipeBookScreenMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void bzassist$drawOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
-                                      CallbackInfo ci) {
-        MenuOverlay.draw(graphics, (AbstractContainerScreen<?>) (Object) this, mouseX, mouseY);
+    private void bzassist$drawOverlay(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        MenuOverlay.draw(graphics, (AbstractContainerScreen<?>) (Object) this, graphics.mouseX(), graphics.mouseY());
     }
 }

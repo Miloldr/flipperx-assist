@@ -2,6 +2,7 @@ package com.flipperx.assist.mixin;
 
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.ProfitPops;
+import com.flipperx.assist.port.Port;
 import net.minecraft.world.inventory.Slot;
 
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -23,7 +24,7 @@ public abstract class ContainerScreenMouseMixin {
             return;
         }
         AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) self;
-        Slot slot = acc.bzassist$getHoveredSlot();
+        Slot slot = Port.get().hoveredSlot(self);
         if (slot != null) {
             ProfitPops.noteClick(acc.bzassist$getLeftPos() + slot.x, acc.bzassist$getTopPos() + slot.y);
         }

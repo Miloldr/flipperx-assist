@@ -3,6 +3,7 @@ package com.flipperx.assist.game;
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.AssistState;
 import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
+import com.flipperx.assist.port.Port;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -131,7 +132,7 @@ public final class Locks {
 
     public static boolean press(AbstractContainerScreen<?> menu, int button) {
         if (!Location.skyBlock() || (button != 0 && button != 1)) return false;
-        Slot slot = ((AbstractContainerScreenAccessor) menu).bzassist$getHoveredSlot();
+        Slot slot = Port.get().hoveredSlot(menu);
         if (slot == null) return false;
         boolean sellAll = !(slot.container instanceof Inventory) && slot.hasItem()
                 && GameUtil.strip(GameUtil.rawName(slot.getItem())).trim().equalsIgnoreCase("Sell Inventory Now")
@@ -154,7 +155,7 @@ public final class Locks {
     }
 
     public static boolean override(AbstractContainerScreen<?> menu) {
-        Slot slot = ((AbstractContainerScreenAccessor) menu).bzassist$getHoveredSlot();
+        Slot slot = Port.get().hoveredSlot(menu);
         String key = keyOf(menu, slot);
         if (key == null) {
             if (slot != null && slot.hasItem() && holdsLocked(menu)

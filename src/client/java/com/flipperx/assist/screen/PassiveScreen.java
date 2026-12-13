@@ -3,6 +3,7 @@ package com.flipperx.assist.screen;
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.ItemIcon;
+import com.flipperx.assist.port.Port;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
@@ -65,6 +66,16 @@ public final class PassiveScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    public void extractBackground(GuiGraphicsExtractor g) {
+        Port port = Port.get();
+        extractBackground(g, port.mouseX(g), port.mouseY(g), port.partialTick(g));
+    }
+
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Port port = Port.get();
+        extractRenderState(g, port.mouseX(g), port.mouseY(g), port.partialTick(g));
     }
 
     @Override

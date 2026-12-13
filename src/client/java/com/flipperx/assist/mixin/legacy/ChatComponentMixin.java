@@ -1,4 +1,4 @@
-package com.flipperx.assist.mixin;
+package com.flipperx.assist.mixin.legacy;
 
 import com.flipperx.assist.screen.Flex;
 

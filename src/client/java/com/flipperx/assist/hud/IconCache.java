@@ -1,10 +1,10 @@
 package com.flipperx.assist.hud;
 
+import com.flipperx.assist.port.Port;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 import java.net.URI;
@@ -107,10 +107,9 @@ public final class IconCache {
     private static void upload(String itemId, byte[] png) {
         try {
             NativeImage image = NativeImage.read(png);
-            DynamicTexture texture = new DynamicTexture(() -> "bzassist/" + itemId, image);
             Identifier id = Identifier.fromNamespaceAndPath(
                     "bzassist", "icon/" + itemId.toLowerCase().replaceAll("[^a-z0-9_./-]", "_"));
-            Minecraft.getInstance().getTextureManager().register(id, texture);
+            Port.get().registerIcon(id, "bzassist/" + itemId, image);
             READY.put(itemId, id);
         } catch (Exception ignored) {
         }

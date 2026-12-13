@@ -182,6 +182,19 @@ public final class AssistState {
     private volatile long noticeSince = 0;
     private volatile com.flipperx.assist.net.StatusCheck.Incident incident = null;
 
+    private volatile java.util.Set<String> ahItems = java.util.Set.of();
+
+    public java.util.Set<String> ahItems() { return ahItems; }
+
+    public void ahItems(com.google.gson.JsonArray names) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (names != null) for (var e : names) {
+            if (e.isJsonPrimitive()) out.add(com.flipperx.assist.game.AhMenus.key(e.getAsString()));
+        }
+        out.remove("");
+        ahItems = java.util.Set.copyOf(out);
+    }
+
     public Step step() { return step; }
     public Step previous() { return previous; }
     public long stepSince() { return stepSince; }

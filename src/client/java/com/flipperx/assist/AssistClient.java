@@ -1627,6 +1627,8 @@ public class AssistClient implements ClientModInitializer {
             case "order_marks" -> STATE.marks(msg.has("marks") && msg.get("marks").isJsonArray()
                     ? msg.getAsJsonArray("marks") : null);
             case "orders_total" -> STATE.ordersTotal(msg);
+            case "ah_items" -> STATE.ahItems(msg.has("names") && msg.get("names").isJsonArray()
+                    ? msg.getAsJsonArray("names") : null);
             case "flip_price" -> {
                 flipPrice = msg.has("text") && !msg.get("text").isJsonNull() ? msg.get("text").getAsString() : null;
                 flipView = msg.has("view_id") && !msg.get("view_id").isJsonNull() ? msg.get("view_id").getAsInt() : 0;

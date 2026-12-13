@@ -32,6 +32,8 @@
     "CoflInfoDisplayMixin",
     "CoflChartMixin",
     "CoflWebSocketMixin",
+    "CoflGuardMixin",
+    "CoflSignMixin",
     "BtrBzMixin",
     "BtrBzNotifyMixin",
     "BtrBzHighlightMixin",

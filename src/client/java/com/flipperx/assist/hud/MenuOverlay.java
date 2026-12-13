@@ -50,6 +50,12 @@ public final class MenuOverlay {
                 drawn = true;
             }
         }
+        if (Location.skyBlock() && state.running() && state.current() && !step.ghosts().isEmpty()) {
+            try {
+                GhostGrid.draw(graphics, self, step);
+            } catch (Throwable ignored) {
+            }
+        }
         if (!drawn) AssistHud.clearHighlight();
         if (Location.skyBlock()) Misclick.render(graphics, self, step);
         if (self instanceof InventoryScreen && AssistHud.showingDeposits(state)) {

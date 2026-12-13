@@ -95,6 +95,7 @@ public final class Compat {
     public static final int KEY_RBRACKET = key("KEY_RBRACKET");
     public static final int KEY_B = key("KEY_B");
     public static final int KEY_SEMICOLON = key("KEY_SEMICOLON");
+    public static final int KEY_O = key("KEY_O");
     public static final int KEY_ESCAPE = key("KEY_ESCAPE");
     public static final int KEY_BACKSPACE = key("KEY_BACKSPACE");
     public static final int KEY_DELETE = key("KEY_DELETE");

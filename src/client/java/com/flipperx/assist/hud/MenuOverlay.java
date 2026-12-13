@@ -57,6 +57,10 @@ public final class MenuOverlay {
             } catch (Throwable ignored) {
             }
         }
+        try {
+            com.flipperx.assist.game.Locks.draw(graphics, self);
+        } catch (Throwable ignored) {
+        }
         if (!drawn) AssistHud.clearHighlight();
         if (Location.skyBlock()) Misclick.render(graphics, self, step);
         if (self instanceof InventoryScreen && AssistHud.showingDeposits(state)) {

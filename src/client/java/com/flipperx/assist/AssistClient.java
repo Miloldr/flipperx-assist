@@ -5,6 +5,7 @@ import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.game.ChatHide;
 import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.GameUtil;
+import com.flipperx.assist.game.Locks;
 import com.flipperx.assist.game.GotoButton;
 import com.flipperx.assist.game.ModCompat;
 import com.flipperx.assist.game.Hooks;
@@ -103,6 +104,7 @@ public class AssistClient implements ClientModInitializer {
     private KeyMapping stopKey;
     private KeyMapping commandKey;
     private KeyMapping passiveKey;
+    private KeyMapping unlockKey;
     private final Map<String, JsonObject> helpers = new HashMap<>();
     private final Set<String> helpersStopped = new HashSet<>();
     private String helpersNote;
@@ -318,6 +320,9 @@ public class AssistClient implements ClientModInitializer {
                 category));
         passiveKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.bzassist.passive", Compat.keyboard(), Compat.KEY_SEMICOLON,
+                category));
+        unlockKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.bzassist.unlock", Compat.keyboard(), Compat.KEY_O,
                 category));
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("bzassist", "panel"),
@@ -1627,6 +1632,7 @@ public class AssistClient implements ClientModInitializer {
             case "order_marks" -> STATE.marks(msg.has("marks") && msg.get("marks").isJsonArray()
                     ? msg.getAsJsonArray("marks") : null);
             case "orders_total" -> STATE.ordersTotal(msg);
+            case "locks" -> Locks.receive(msg);
             case "ah_items" -> STATE.ahItems(msg.has("names") && msg.get("names").isJsonArray()
                     ? msg.getAsJsonArray("names") : null);
             case "flip_price" -> {
@@ -1820,10 +1826,18 @@ public class AssistClient implements ClientModInitializer {
         chat("Off. " + startAgain());
     }
 
+    public String unlockKeyName() {
+        return unlockKey == null ? "O" : unlockKey.getTranslatedKeyMessage().getString();
+    }
+
     public boolean handleKey(KeyEvent event) {
         if (!Location.skyBlock()) return false;
         if (GameUtil.currentScreen() != null
                 && GameUtil.currentScreen().getFocused() instanceof EditBox) return false;
+        if (unlockKey != null && unlockKey.matches(event)
+                && GameUtil.currentScreen() instanceof AbstractContainerScreen<?> menu && Locks.override(menu)) {
+            return true;
+        }
         if (startKey != null && startKey.matches(event)) { start(); return true; }
         if (stopKey != null && stopKey.matches(event)) { stop(); return true; }
         if (passiveKey != null && passiveKey.matches(event)) { passive(""); return true; }

@@ -4,6 +4,7 @@ import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.AssistState;
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.game.Location;
+import com.flipperx.assist.game.Locks;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -42,6 +43,14 @@ public abstract class OrderMarkMixin {
 
     @Inject(method = "getTooltipFromContainerItem", at = @At("RETURN"), cancellable = true)
     private void bzassist$markLore(ItemStack stack, CallbackInfoReturnable<List<Component>> cir) {
+        if (hoveredSlot != null && hoveredSlot.getItem() == stack && Location.skyBlock()) {
+            List<String> lock = Locks.lore((AbstractContainerScreen<?>) (Object) this, hoveredSlot);
+            if (!lock.isEmpty()) {
+                List<Component> lines = new ArrayList<>(cir.getReturnValue());
+                for (String line : lock) lines.add(Component.literal(line).withColor(0xFF5555));
+                cir.setReturnValue(lines);
+            }
+        }
         AssistState.Mark mark = bzassist$markOf(hoveredSlot);
         if (mark == null || mark.lore().isEmpty() || hoveredSlot.getItem() != stack) return;
         List<Component> lines = new ArrayList<>(cir.getReturnValue());

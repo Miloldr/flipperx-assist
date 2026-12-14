@@ -117,6 +117,11 @@ public final class Port264 implements Port {
     }
 
     @Override
+    public boolean slotWidget(AbstractWidget widget) {
+        return widget instanceof SlotWidget;
+    }
+
+    @Override
     public boolean visible(AbstractWidget widget) {
         return widget.isVisible();
     }

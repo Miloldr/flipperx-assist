@@ -28,10 +28,10 @@ public final class ModConfig {
     public String signHelper;
     public boolean supersign = true;
     public boolean gotoButton = false;
-    public boolean blockMisclicks = false;
+    public boolean blockMisclicks = true;
     public boolean tabFill = true;
     public int tabFills = 0;
-    public boolean npcRoute = false;
+    public boolean npcRoute = true;
     public boolean comebackReminders = true;
     public boolean discordStatus = true;
     public boolean discordNoticed = false;
@@ -40,11 +40,12 @@ public final class ModConfig {
     public String highlightShape;
     public Boolean highlightFill;
     public int highlightWidth = 2;
-    public String highlightPulse = "ALWAYS";
+    public String highlightPulse = "MOVES";
+    public boolean slotLabels = true;
+    public boolean fullHud;
+    public boolean reducedMotion;
     public boolean highlightBlue = false;
     public List<String> recentColors = new ArrayList<>();
-    public int replayGlows = 0;
-    public boolean replayClicked = false;
     public String lastVersion;
     public String updateTried;
     public String updateDir;

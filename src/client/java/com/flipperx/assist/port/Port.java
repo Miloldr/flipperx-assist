@@ -59,6 +59,8 @@ public interface Port {
 
     void registerIcon(Identifier id, String label, NativeImage image);
 
+    default boolean slotWidget(AbstractWidget widget) { return false; }
+
     boolean visible(AbstractWidget widget);
 
     void visible(AbstractWidget widget, boolean on);

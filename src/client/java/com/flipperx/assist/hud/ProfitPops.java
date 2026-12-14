@@ -42,9 +42,10 @@ public final class ProfitPops {
 
     public static void spawn(double profit) {
         long now = System.currentTimeMillis();
+        if (com.flipperx.assist.config.ModConfig.get().reducedMotion) return;
         boolean clicked = GameUtil.currentScreen() instanceof AbstractContainerScreen<?>
                 && now - clickAt < CLICK_WINDOW_MS;
-        if (!clicked && AssistHud.moneyAnchor() != null) {
+        if (AssistHud.moneyAnchor() != null) {
             AssistHud.showDelta(profit);
             return;
         }

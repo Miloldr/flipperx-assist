@@ -62,19 +62,30 @@ public final class AssistState {
         }
     }
 
+    public record Cue(String above, String countdown, String button, String action, String detail, String blocked) {
+        static final Cue NONE = new Cue("", "", "", "", "", "");
+
+        static Cue from(com.google.gson.JsonElement e) {
+            if (e == null || !e.isJsonObject()) return NONE;
+            JsonObject o = e.getAsJsonObject();
+            return new Cue(Step.str(o, "above", ""), Step.str(o, "wait", ""), Step.str(o, "button", ""),
+                    Step.str(o, "action", ""), Step.str(o, "detail", ""), Step.str(o, "blocked", ""));
+        }
+    }
+
     public record Step(String kind, String text, int slot, String click,
                        String label, String hint, String itemId, String itemName, String icon,
                        ItemIcon.Look look, SignOf signOf, long keepMs, Map<Integer, String> depositSlots,
-                       long coolStart, long coolEnd, Guard guard, java.util.List<Ghost> ghosts) {
+                       long coolStart, long coolEnd, Guard guard, java.util.List<Ghost> ghosts, Cue cue) {
         public static final Step NONE =
                 new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0, Map.of(), 0, 0,
-                        Guard.NONE, java.util.List.of());
+                        Guard.NONE, java.util.List.of(), Cue.NONE);
 
         public Step(String kind, String text, int slot, String click, String label, String hint, String itemId,
                     String itemName, String icon, ItemIcon.Look look, SignOf signOf, long keepMs,
                     Map<Integer, String> depositSlots) {
             this(kind, text, slot, click, label, hint, itemId, itemName, icon, look, signOf, keepMs, depositSlots, 0, 0,
-                    Guard.NONE, java.util.List.of());
+                    Guard.NONE, java.util.List.of(), Cue.NONE);
         }
 
         public static Step from(JsonObject o) {
@@ -101,11 +112,21 @@ public final class AssistState {
                     left > 0 ? now + left - of : 0,
                     left > 0 ? now + left : 0,
                     Guard.from(o.get("guard")),
-                    Ghost.list(o.get("ghosts")));
+                    Ghost.list(o.get("ghosts")), Cue.from(o.get("cue")));
         }
 
         public boolean cooling(long now) {
             return now < coolEnd;
+        }
+
+        public String countdown(long now) {
+            if (!cooling(now) || cue.countdown().isBlank()) return "";
+            long tenths = (coolEnd - now + 99) / 100;
+            return cue.countdown().replace("{time}", tenths / 10 + "." + tenths % 10);
+        }
+
+        public String above(long now) {
+            return cooling(now) ? countdown(now) : cue.above();
         }
 
         private static Map<Integer, String> readDepositSlots(JsonObject step) {
@@ -138,7 +159,7 @@ public final class AssistState {
             boolean same = current != null && itemId != null && itemId.equals(current.itemId);
             return new Step(kind, text, atSlot, click, label, hint, itemId,
                     same ? current.itemName : itemName, same ? current.icon : icon,
-                    same ? current.look : look, signOf, keepMs, depositSlots, coolStart, coolEnd, guard, ghosts);
+                    same ? current.look : look, signOf, keepMs, depositSlots, coolStart, coolEnd, guard, ghosts, cue);
         }
 
         public boolean reads(Step other) {
@@ -398,8 +419,7 @@ public final class AssistState {
         if (!hud.has("cookie") || hud.get("cookie").isJsonNull()) return null;
         JsonObject c = hud.getAsJsonObject("cookie");
         boolean active = c.has("active") && c.get("active").getAsBoolean();
-        if (!active) return "No Booster Cookie, so you go through the Bazaar NPC in the hub. "
-                + "With one you can type /bz from anywhere, which is faster.";
+        if (!active) return "No Booster Cookie. Use the Bazaar NPC in the Hub.";
         String left = c.has("time_left") ? c.get("time_left").getAsString() : "";
         String lower = left.toLowerCase();
         boolean soon = !lower.contains("day") || lower.startsWith("1 day");

@@ -4,6 +4,11 @@ import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.AssistState;
 import com.flipperx.assist.AssistState.Step;
 import com.flipperx.assist.game.GotoButton;
+import com.flipperx.assist.game.GameUtil;
+import com.flipperx.assist.config.ModConfig;
+import com.flipperx.assist.port.Port;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.game.Misclick;
 import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
@@ -39,6 +44,9 @@ public final class MenuOverlay {
                 for (Slot slot : targets) at.add(new int[]{left + slot.x, top + slot.y});
                 AssistHud.renderHighlightArea(graphics, self, left + own.x, top + own.y, at,
                         "right".equals(step.click()), step.coolStart(), step.coolEnd());
+                if (targets.size() == 1 && ModConfig.get().slotLabels) {
+                    label(graphics, self, own, left, top, acc.bzassist$getImageWidth(), step.above(System.currentTimeMillis()));
+                }
                 drawn = true;
             }
         }
@@ -75,5 +83,30 @@ public final class MenuOverlay {
         }
         AssistHud.render(graphics, state);
         ProfitPops.render(graphics);
+    }
+
+    private static void label(GuiGraphicsExtractor g, AbstractContainerScreen<?> menu, Slot target,
+                              int left, int top, int width, String text) {
+        if (text.isBlank()) return;
+        var font = Minecraft.getInstance().font;
+        int w = font.width(text) + 10, h = font.lineHeight + 4;
+        if (w > width - 10) return;
+        int center = left + target.x + 8;
+        int x = Math.clamp(center - w / 2, left + 5, left + width - 5 - w);
+        int y = top + target.y - h - 4;
+        if (y < top + 17 || x < 0 || x + w > g.guiWidth()) return;
+        for (Slot slot : menu.getMenu().slots) {
+            int sx = left + slot.x, sy = top + slot.y;
+            if (sx >= x + w || sx + 16 <= x || sy >= y + h || sy + 16 <= y) continue;
+            if (slot.hasItem() && (slot.getItem().getCount() > 1
+                    || !GameUtil.strip(GameUtil.rawName(slot.getItem())).isBlank())) return;
+        }
+        for (var child : menu.children()) {
+            if (child instanceof AbstractWidget v && !Port.get().slotWidget(v) && Port.get().visible(v) && v.getX() < x + w
+                    && v.getX() + v.getWidth() > x && v.getY() < y + h && v.getY() + v.getHeight() > y) return;
+        }
+        g.fill(x, y, x + w, y + h, 0xFF0B0B0C);
+        g.fill(center - 2, y + h, center + 2, y + h + 2, 0xFF0B0B0C);
+        g.text(font, text, x + 5, y + 3, 0xFFF4F3EF, false);
     }
 }

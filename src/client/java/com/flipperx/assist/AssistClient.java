@@ -108,6 +108,12 @@ public class AssistClient implements ClientModInitializer {
     private String helpersNote;
     private final List<String> serverCommands = new CopyOnWriteArrayList<>();
     private boolean settingsPending;
+    private boolean showHelpers;
+    private boolean accessDue;
+    private boolean accessPending;
+    private String accessArea = "unknown";
+    private boolean loginDismissed;
+    private long openLoginUntil;
     private int filledSign;
     private String sentCommand;
     private long sentCommandAt;
@@ -387,6 +393,8 @@ public class AssistClient implements ClientModInitializer {
         if (connection != gameConnection) {
             gameConnection = connection;
             greeted = false;
+            loginDismissed = false;
+            nextReminderAt = 0;
             greetAt = 0;
         }
         String uuid = currentUuid();
@@ -430,7 +438,7 @@ public class AssistClient implements ClientModInitializer {
         maybeOpenSettings(client);
         if (authBlocked) return;
         if (config.tokenFor(uuid) == null && pendingLinkUuid == null) {
-            STATE.status("Run /flipperx login to link this account.");
+            STATE.status("Sign in with /flipperx login for Bazaar tips and profit history.");
         } else if (skyBlock || pendingLinkUuid != null) {
             socket.connect();
         }
@@ -633,7 +641,7 @@ public class AssistClient implements ClientModInitializer {
     }
 
     private void remindLogin(String uuid) {
-        if (!config.loginReminders || config.tokenFor(uuid) != null || pendingLinkUuid != null) {
+        if (loginDismissed || !config.loginReminders || config.tokenFor(uuid) != null || pendingLinkUuid != null) {
             nextReminderAt = 0;
             return;
         }
@@ -647,11 +655,17 @@ public class AssistClient implements ClientModInitializer {
 
     private void sendLoginReminder(long now) {
         nextReminderAt = now + REMINDER_EVERY_MS;
-        chat(Component.literal("You are not logged in yet. ")
-                .append(Chat.button("[Log in]", "/flipperx login"))
-                .append(" to start flipping, or ")
-                .append(Chat.button("[stop these reminders]", "/flipperx reminders off"))
-                .append("."));
+        chat(Component.literal("Sign in for live Bazaar tips and profit history.")
+                .append(Component.literal("\nNo Microsoft sign-in or code needed.\n").withStyle(net.minecraft.ChatFormatting.GRAY))
+                .append(Chat.button("[Open flipperx.digital]", "/flipperx login open"))
+                .append(" ")
+                .append(Chat.button("[Not now]", "/flipperx reminders later").withStyle(net.minecraft.ChatFormatting.GRAY)));
+    }
+
+    public void dismissLogin() {
+        if (config.tokenFor(currentUuid()) != null || loginDismissed) return;
+        loginDismissed = true;
+        chat("When you're ready, run /flipperx login.");
     }
 
     private void greet(String uuid) {
@@ -665,7 +679,7 @@ public class AssistClient implements ClientModInitializer {
         if (STATE.running() || STATE.resumePending() || pendingLinkUuid != null || authBlocked) return;
         if (token) {
             chat(startLine(STATE.linked() ? "Ready. " : ""));
-        } else if (config.loginReminders) {
+        } else if (config.loginReminders && !loginDismissed) {
             sendLoginReminder(now);
         }
     }
@@ -758,7 +772,7 @@ public class AssistClient implements ClientModInitializer {
                 helperChanged("goto", true);
             }
             Compat.setScreen(back);
-        }, Component.literal("Turn on the Go to button?"),
+        }, Component.literal("Go to item after cancel?"),
                 Component.literal("After you cancel a buy order, a button left of Go Back closes the menu "
                         + "and runs the bazaar search for that item. This is a gray area. Hypixel may count "
                         + "it as macroing and ban the account. Are you sure?"),
@@ -963,14 +977,30 @@ public class AssistClient implements ClientModInitializer {
         }
     }
 
+    public String accessArea() {
+        return accessArea;
+    }
+
+    public void helpersMenu() {
+        settingsPending = true;
+        showHelpers = true;
+    }
+
     public void settings() {
         settingsPending = true;
+        showHelpers = false;
     }
 
     private void maybeOpenSettings(Minecraft client) {
-        if (!settingsPending || GameUtil.currentScreen() != null) return;
-        settingsPending = false;
-        Compat.setScreen(new SettingsScreen());
+        if (GameUtil.currentScreen() != null) return;
+        if (accessPending) {
+            accessPending = false;
+            if (accessDue && STATE.linked() && Location.skyBlock() && !STATE.running())
+                Compat.setScreen(SettingsScreen.access());
+        } else if (settingsPending) {
+            settingsPending = false;
+            Compat.setScreen(showHelpers ? SettingsScreen.helpers() : new SettingsScreen());
+        }
     }
 
     public String lastMenuTitle() {
@@ -1152,6 +1182,7 @@ public class AssistClient implements ClientModInitializer {
     }
 
     public void loginReminders(boolean on) {
+        loginDismissed = false;
         config.loginReminders = on;
         config.save();
         nextReminderAt = 0;
@@ -1508,7 +1539,24 @@ public class AssistClient implements ClientModInitializer {
         switch (type) {
             case "link_url" -> {
                 String url = msg.get("url").getAsString();
-                chat(Component.literal("Click to finish logging in: ").append(Chat.link(url, url)));
+                if (pendingLinkUuid == null || !pendingLinkUuid.equals(currentUuid())) return;
+                boolean open = System.currentTimeMillis() < openLoginUntil;
+                openLoginUntil = 0;
+                URI uri = URI.create(url);
+                boolean trusted = "https".equals(uri.getScheme()) && "flipperx.digital".equals(uri.getRawAuthority())
+                        && "/assist/link".equals(uri.getRawPath());
+                if (!trusted && System.getProperty("bzassist.dev") == null) {
+                    chat("Couldn't open the FlipperX link. Run /flipperx login to retry.");
+                    return;
+                }
+                if (open && trusted && Compat.openUri(uri)) {
+                    chat("Confirm your Minecraft name on flipperx.digital.");
+                } else {
+                    chat(Chat.link("[Open " + uri.getHost() + "]", url));
+                }
+            }
+            case "bazaar_access" -> {
+                accessArea = msg.get("area").getAsString();
             }
             case "link_complete" -> {
                 if (pendingLinkUuid == null || !pendingLinkUuid.equals(currentUuid())) return;
@@ -1517,12 +1565,13 @@ public class AssistClient implements ClientModInitializer {
                 linkSent = false;
                 justLinked = true;
                 introFromServer = msg.has("intro") && msg.get("intro").getAsBoolean();
-                chat("§aLinked. Authenticating...");
                 authSent = false;
             }
             case "auth_ok" -> {
                 authSent = true;
                 STATE.linked(true);
+                accessDue = msg.has("bazaar_setup") && msg.get("bazaar_setup").getAsBoolean();
+                accessArea = "unknown";
                 forceReport = true;
                 authUuid = currentUuid();
                 if (msg.has("deflate") && msg.get("deflate").getAsBoolean()) socket.deflate();
@@ -1544,7 +1593,6 @@ public class AssistClient implements ClientModInitializer {
                     if (justLinked) {
                         if (!introFromServer) {
                             chat(startLine("Ready. "));
-                            chat(Component.literal("Questions? Ask in the ").append(Chat.link("Discord", DISCORD)).append("."));
                         }
                         greeted = true;
                     }
@@ -1645,6 +1693,10 @@ public class AssistClient implements ClientModInitializer {
                     msg.has("id") ? msg.get("id").getAsString() : null,
                     msg.has("ok") && msg.get("ok").getAsBoolean(),
                     msg.has("text") ? msg.get("text").getAsString() : null);
+            case "passive_reminder" -> {
+                if (GameUtil.currentScreen() instanceof PassiveScreen screen)
+                    screen.reminder(PassiveSummary.Reminder.from(msg));
+            }
             case "passive_summary" -> {
                 lastPassive = PassiveSummary.from(msg);
                 passiveAt = System.currentTimeMillis();
@@ -1681,6 +1733,7 @@ public class AssistClient implements ClientModInitializer {
         o.addProperty("install", config.install());
         o.addProperty("utc_offset_min", utcOffsetMinutes());
         o.addProperty("npc_route", config.npcRoute);
+        o.addProperty("misclick", config.blockMisclicks);
         o.addProperty("notify", config.comebackReminders);
         JsonObject on = new JsonObject();
         on.addProperty("autosign", signHelperOn());
@@ -1693,6 +1746,7 @@ public class AssistClient implements ClientModInitializer {
         if (startKey != null && !startKey.isUnbound()) keys.addProperty("start", startKey.getTranslatedKeyMessage().getString());
         if (stopKey != null && !stopKey.isUnbound()) keys.addProperty("stop", stopKey.getTranslatedKeyMessage().getString());
         if (passiveKey != null && !passiveKey.isUnbound()) keys.addProperty("passive", passiveKey.getTranslatedKeyMessage().getString());
+        if (commandKey != null && !commandKey.isUnbound()) keys.addProperty("command", keyName(commandKey));
         o.add("keys", keys);
         o.add("hooks", Hooks.get());
         o.add("mods", ModCompat.get());
@@ -1703,7 +1757,9 @@ public class AssistClient implements ClientModInitializer {
         authUuid = uuid;
     }
 
-    public void requestLink() {
+    public void requestLink(boolean open) {
+        if (open && (config.tokenFor(currentUuid()) != null || !Location.skyBlock())) return;
+        openLoginUntil = open ? System.currentTimeMillis() + 15_000 : 0;
         socket.close();
         STATE.reset();
         authSent = false;
@@ -1714,7 +1770,6 @@ public class AssistClient implements ClientModInitializer {
         linkSent = false;
         STATE.status("Connecting to request a login link...");
         socket.connect();
-        chat("Asking the website for a link...");
     }
 
     private void sendLink() {
@@ -1736,7 +1791,7 @@ public class AssistClient implements ClientModInitializer {
         linkSent = false;
         authBlocked = false;
         STATE.reset();
-        STATE.status("Run /flipperx login to link this account.");
+        STATE.status("Sign in with /flipperx login for Bazaar tips and profit history.");
         authSent = false;
         justLinked = false;
         STATE.running(false);
@@ -1748,6 +1803,25 @@ public class AssistClient implements ClientModInitializer {
             chat("Join SkyBlock first.");
             return;
         }
+        if (accessDue && STATE.linked() && socket.connected() && !STATE.running()) {
+            if (GameUtil.currentScreen() == null || GameUtil.currentScreen() instanceof ChatScreen) {
+                accessPending = true;
+            } else {
+                chat("Close the menu first.");
+            }
+            return;
+        }
+        start(true);
+    }
+
+    public void startFromSetup() {
+        if (!Location.skyBlock() || !STATE.linked() || !socket.connected() || STATE.running()) {
+            chat("Return to SkyBlock and reconnect before starting.");
+            return;
+        }
+        setup("access", "done");
+        accessDue = false;
+        Compat.setScreen(null);
         start(true);
     }
 
@@ -1946,6 +2020,7 @@ public class AssistClient implements ClientModInitializer {
                 signMode(value);
                 if ("supersign".equals(value) && !config.tabFill) tabFill(true);
             }
+            case "access" -> {}
             case "tab" -> tabFill("on".equals(value));
             case "route" -> setNpcRoute("npc".equals(value));
             default -> {
@@ -1991,6 +2066,14 @@ public class AssistClient implements ClientModInitializer {
             return;
         }
         if (send("warmup") && !STATE.running()) startedLocally();
+    }
+
+    public boolean passiveReminder(boolean enable) {
+        if (!STATE.linked() || !socket.connected()) return false;
+        JsonObject o = new JsonObject();
+        o.addProperty("type", "passive_reminder");
+        o.addProperty("action", enable ? "enable" : "check");
+        return socket.send(o);
     }
 
     public void passive(String choice) {
@@ -2155,6 +2238,7 @@ public class AssistClient implements ClientModInitializer {
             case "stop" -> stopKey;
             case "passive" -> passiveKey;
             case "command" -> commandKey;
+            case "unlock" -> unlockKey;
             default -> null;
         };
     }

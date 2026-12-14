@@ -20,6 +20,19 @@ public class GuardCheck {
         check(!Misclick.wrong(sell, 16, 1), "The right click goes through");
         check(!Misclick.wrong(sell, 13, 0), "A slot the server did not name goes through");
 
+        check(sell.above(0).isEmpty(), "A right click without server text has no label");
+        Step timed = step("""
+                {"kind":"click","click":"left","cooldown_ms":1500,
+                 "cue":{"wait":"Hold {time}s","detail":"Two items"}}
+                """).ahead(16, sell);
+        check(timed.above(timed.coolEnd() - 1451).equals("Hold 1.5s"), "Time follows the server template");
+        check(timed.above(timed.coolEnd()).isEmpty(), "No extra prompt on a ready left click");
+        check(timed.cue().detail().equals("Two items"), "Prediction kept the quantity");
+        Step custom = step("""
+                {"kind":"click","click":"left","cue":{"above":"Special action"}}
+                """);
+        check(custom.above(0).equals("Special action"), "The server chooses the exact label");
+
         Step ahead = step("{\"kind\":\"click\",\"label\":\"Click Best Offer -0.1\",\"guard\":{\"block\":[10,12,14,16]}}");
         Step placed = ahead.ahead(12, Step.NONE);
         check(placed.guard().block().size() == 4, "A step sent ahead keeps its guard where it lands");

@@ -25,15 +25,15 @@ import java.util.List;
 public final class SummaryScreen extends Screen {
     private boolean byPlayer;
     private static final int PAD = 10;
-    private static final int MAX_W = 300;
+    private static final int MAX_W = 306;
     private static final int LINE = 11;
     private static final int BIG = 3;
     private static final int CHART_H = 70;
-    private static final int CHART_MIN_H = 40;
-    private static final int FOOT_GAP = 9;
+    private static final int CHART_MIN_H = 38;
+    private static final int FOOT_GAP = 6;
     private static final int BUTTON_H = 20;
 
-    private static final int CARD = 0x121212;
+    private static final int CARD = 0x131416;
     private static final int TRACK = 0x2A2A2A;
     private static final int GRID = 0x222222;
     private static final int BUTTON = 0x1E1E1E;
@@ -51,29 +51,21 @@ public final class SummaryScreen extends Screen {
     private int flexStage;
     private int sellX0, sellY0, sellX1, sellY1;
     private int shotX0, shotY0, shotX1, shotY1;
-    private boolean shotShown;
     private int shotStage;
     private long shotAt;
     private Snapshot.Saved shot;
     private static final long COPIED_MS = 2500;
-    private static final long SAVED_MS = 6000;
     private static final int CLOSE = 14;
-    private static final String SHARE = "Replay";
+    private static final String SHARE = "Open replay";
     private static final String SCREENSHOT = "Screenshot";
-    private static final int GLOW_SESSIONS = 3;
-    private boolean glow;
-    private boolean sellInline;
+    private final ResultDialog dialog = new ResultDialog();
+    private boolean speedOpen, showGoal, showBest;
+    private int speedX, speedY, keepX, speedRight;
     private float a = 1f;
 
     public SummaryScreen(Summary summary) {
         super(Component.literal("Session summary"));
         this.s = summary;
-        ModConfig cfg = ModConfig.get();
-        if (summary.shareUrl() != null && !cfg.replayClicked && cfg.replayGlows < GLOW_SESSIONS) {
-            glow = true;
-            cfg.replayGlows++;
-            cfg.save();
-        }
         double lo = 0, hi = 0;
         for (float[] p : summary.series()) {
             lo = Math.min(lo, p[1]);
@@ -106,32 +98,36 @@ public final class SummaryScreen extends Screen {
     }
 
     private float appear() {
+        if (ModConfig.get().reducedMotion) return 1f;
         return AssistHud.easeOut3(Math.min(1f, (System.currentTimeMillis() - openedAt) / 240f));
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        if (shotStage > 0 || flexStage > 0) {
+        int mx = mouseX, my = mouseY;
+        if (shotStage > 0 || flexStage > 0 || dialog.open() || speedOpen) {
             mouseX = -1;
             mouseY = -1;
             if (shotStage == 1) shotStage = 2;
             if (flexStage == 1) flexStage = 2;
         }
-        long t = System.currentTimeMillis() - openedAt;
-        a = appear();
+        long t = ModConfig.get().reducedMotion || flexStage > 0 || shotStage > 0 ? 3000 : System.currentTimeMillis() - openedAt;
+        a = t >= 3000 ? 1f : appear();
         Font f = font;
         int w = Math.min(MAX_W, width - 24);
         int inner = w - PAD * 2;
         List<FormattedCharSequence> held = s.held() == null ? List.of()
                 : f.split(Component.literal(s.held()), inner);
-        int sellW = s.sellOff() == null ? 0 : f.width(s.sellOff()) + 20;
-        sellInline = s.sellOff() != null && held.size() == 1 && f.width(held.get(0)) + 8 + sellW <= inner;
+        showGoal = s.goal() != null && height >= 310;
+        showBest = s.best() != null;
         chartH = CHART_H;
+        int available = height - 16;
+        int excess = height(held.size()) - available;
+        if (excess > 0) chartH = Math.max(CHART_MIN_H, chartH - excess);
+        if (height(held.size()) > available) showGoal = false;
+        if (height(held.size()) > available) showBest = false;
+        if (height(held.size()) > available) chartH = 0;
         int h = height(held.size());
-        if (h > height - 16) {
-            chartH = Math.max(CHART_MIN_H, CHART_H - (h - (height - 16)));
-            h = height(held.size());
-        }
         int x0 = (width - w) / 2;
         int y0 = Math.max(8, (height - h) / 2) + Math.round((1f - a) * 6f);
         cardX0 = x0; cardY0 = y0; cardX1 = x0 + w; cardY1 = y0 + h;
@@ -162,26 +158,40 @@ public final class SummaryScreen extends Screen {
         }
         cx = word(g, f, String.valueOf(s.sales()), cx, y, AssistHud.TEXT);
         word(g, f, s.sales() == 1 ? " sale" : " sales", cx, y, AssistHud.DIM);
+        if (s.speed() != null) {
+            String more = "Speed details >";
+            speedX = right - f.width(more);
+            speedRight = right;
+            speedY = y;
+            boolean hovered = hit(mouseX, mouseY, speedX - 2, y - 4, right + 2, y + 12);
+            g.text(f, more, speedX, y, color(hovered ? AssistHud.AMBER : AssistHud.DIM), false);
+        }
         y += LINE + 8;
         y = s.lines().draw(left, y, LINE, (text, x, yy, rgb) -> word(g, f, text, x, yy, rgb));
 
-        chart(g, f, left, y, right, t, mouseX, mouseY);
-        y += chartH + 8;
+        if (chartH > 0) {
+            chart(g, f, left, y, right, t, mouseX, mouseY);
+            y += chartH + 8;
+        }
 
-        if (s.best() != null) {
+        if (showBest) {
             Summary.Best b = s.best();
             int bx = word(g, f, "Best item", left, y + 4, AssistHud.DIM) + 8;
             if (ItemIcon.draw(g, b.look(), b.itemId(), b.icon(), bx, y, AssistHud.argb(0xFFFFFF, a))) {
                 bx += 20;
             }
-            bx = word(g, f, b.itemName() == null ? "" : b.itemName(), bx, y + 4, AssistHud.TEXT);
-            if (b.quantity() > 0) word(g, f, "  " + b.quantity() + "x", bx, y + 4, AssistHud.DIM);
             String gain = AssistHud.plus(b.profit());
+            int space = right - f.width(gain) - 6 - bx;
+            String name = f.plainSubstrByWidth(b.itemName() == null ? "" : b.itemName(), space);
+            String units = "  " + b.quantity() + "x";
+            boolean fits = b.quantity() > 0 && f.width(name + units) <= space;
+            bx = word(g, f, name, bx, y + 4, AssistHud.TEXT);
+            if (fits) word(g, f, units, bx, y + 4, AssistHud.DIM);
             g.text(f, gain, right - f.width(gain), y + 4, color(AssistHud.AMBER), false);
             y += 16 + 6;
         }
 
-        if (s.goal() != null) {
+        if (showGoal) {
             Summary.Goal gl = s.goal();
             double target = Math.max(1, gl.target());
             int before = (int) Math.floor(Math.min(1, gl.before() / target) * 100);
@@ -201,76 +211,56 @@ public final class SummaryScreen extends Screen {
             y += 3 + 8;
         }
 
-        if (s.speed() != null) y = speed(g, f, s.speed(), left, right, y, t);
-
         if (s.sellOff() != null) {
-            if (sellInline) {
-                int ty = y + (BUTTON_H - 7) / 2;
-                g.text(f, held.get(0), left, ty, color(AssistHud.TEXT), false);
-                sellButton(g, f, right - sellW, y, right, mouseX, mouseY);
-                y += BUTTON_H;
-            } else {
-                for (FormattedCharSequence line : held) {
-                    g.text(f, line, left, y, color(AssistHud.TEXT), false);
-                    y += LINE;
-                }
-                y += 4;
-                sellButton(g, f, right - sellW, y, right, mouseX, mouseY);
-                y += BUTTON_H;
-            }
-        } else
+            g.fill(left, y, right, y + 1, color(AssistHud.BORDER));
+            y += 9;
+        }
         for (FormattedCharSequence line : held) {
-            g.text(f, line, left, y, color(AssistHud.DIM), false);
+            g.text(f, line, left, y, color(AssistHud.TEXT), false);
             y += LINE;
         }
         if (!held.isEmpty()) y += 4;
-
+        if (s.sellOff() != null) {
+            int mid = (left + right) / 2;
+            keepX = left;
+            boolean hover = hit(mouseX, mouseY, left, y, mid - 3, y + BUTTON_H);
+            g.fill(left, y, mid - 3, y + BUTTON_H, color(hover ? 0xFFCA74 : AssistHud.AMBER));
+            String keep = "Keep orders open";
+            g.text(f, keep, left + (mid - 3 - left - f.width(keep)) / 2, y + 6, color(0x101010), false);
+            sellButton(g, f, mid + 3, y, right, mouseX, mouseY);
+            y += BUTTON_H;
+        }
         y += 3;
-        g.fill(left, y, right, y + 1, color(AssistHud.BORDER));
+        if (s.sellOff() == null) g.fill(left, y, right, y + 1, color(AssistHud.BORDER));
         y += 1 + FOOT_GAP;
         int textY = y + (BUTTON_H - 7) / 2;
-        int buttonsLeft = right + 4;
-        if (s.shareUrl() != null) {
-            shareX1 = buttonsLeft - 4; shareX0 = shareX1 - f.width(SHARE) - 20;
-            shareY0 = y; shareY1 = y + BUTTON_H;
-            if (glow) glow(g, shareX0, shareY0, shareX1, shareY1, t);
-            button(g, f, SHARE, shareX0, shareY0, shareX1, shareY1, textY, mouseX, mouseY);
-            if (glow) {
-                float p = pulse(t);
-                box(g, shareX0, shareY0, shareX1, shareY1, color(AssistHud.AMBER, 0.45f + 0.55f * p));
-                g.text(f, SHARE, shareX0 + (shareX1 - shareX0 - f.width(SHARE)) / 2, textY,
-                        color(AssistHud.AMBER), false);
-            }
-            buttonsLeft = shareX0;
-        }
-        flexShown = false;
-        if (s.flex() != null) {
-            String label = Flex.label(s.flex());
-            flexX1 = buttonsLeft - 4;
-            flexX0 = flexX1 - Math.max(f.width(label), f.width(s.flex().label())) - 20;
-            flexY0 = y; flexY1 = y + BUTTON_H;
-            flexShown = flexX0 >= left;
-            if (flexShown) {
-                flexButton(g, f, label, textY, mouseX, mouseY);
-                buttonsLeft = flexX0;
-            }
-        }
-        long sinceShot = System.currentTimeMillis() - shotAt;
-        String shotLabel = sinceShot >= COPIED_MS ? SCREENSHOT : shot == null ? "Failed" : "Saved";
-        shotX1 = buttonsLeft - 4; shotX0 = shotX1 - f.width(SCREENSHOT) - 20;
+        flexShown = s.flex() != null;
+        int n = 1 + (s.shareUrl() != null ? 1 : 0) + (flexShown ? 1 : 0);
+        int bw = (inner - (n - 1) * 6) / n;
+        String shotLabel = System.currentTimeMillis() - shotAt >= COPIED_MS ? SCREENSHOT : shot == null ? "Failed" : "Saved";
+        shotX0 = left; shotX1 = left + bw;
         shotY0 = y; shotY1 = y + BUTTON_H;
-        shotShown = shotX0 >= left;
-        if (shotShown) {
-            button(g, f, shotLabel, shotX0, shotY0, shotX1, shotY1, textY, mouseX, mouseY);
-            buttonsLeft = shotX0;
+        button(g, f, shotLabel, shotX0, shotY0, shotX1, shotY1, textY, mouseX, mouseY);
+        if (s.shareUrl() != null) {
+            shareX0 = shotX1 + 6; shareX1 = shareX0 + bw;
+            shareY0 = y; shareY1 = y + BUTTON_H;
+            button(g, f, SHARE, shareX0, y, shareX1, shareY1, textY, mouseX, mouseY);
         }
-        if (sinceShot < SAVED_MS) {
-            String where = shot == null ? "Could not save it"
-                    : shot.downloads() ? "Saved to Downloads" : "Saved to screenshots";
-            if (left + f.width(where) + 6 <= buttonsLeft) {
-                g.text(f, where, left, textY, color(shot == null ? AssistHud.DIM : AssistHud.AMBER), false);
-            }
+        if (flexShown) {
+            flexX0 = right - bw; flexX1 = right;
+            flexY0 = y; flexY1 = y + BUTTON_H;
+            flexButton(g, f, f.plainSubstrByWidth(Flex.label(s.flex()), bw - 6), textY, mouseX, mouseY);
         }
+        if (speedOpen) {
+            g.nextStratum();
+            g.fill(0, 0, width, height, 0xBD000000);
+            int top = (height - speedHeight() - 50) / 2;
+            g.fill(x0, top, x0 + w, height - top, color(CARD));
+            box(g, x0, top, x0 + w, height - top, color(AssistHud.BORDER));
+            int back = speed(g, f, s.speed(), left, right, top + 10, 3000) + 5;
+            button(g, f, "Back", left, back, right, back + BUTTON_H, back + 6, mx, my);
+        }
+        dialog.draw(g, f, mx, my);
     }
 
     private void flexButton(GuiGraphicsExtractor g, Font f, String label, int textY, int mouseX, int mouseY) {
@@ -279,7 +269,7 @@ public final class SummaryScreen extends Screen {
         g.fill(flexX0, flexY0, flexX1, flexY1, color(hover ? 0x2A2216 : BUTTON));
         box(g, flexX0, flexY0, flexX1, flexY1, color(live ? AssistHud.AMBER : 0x3A3A3A));
         g.text(f, label, flexX0 + (flexX1 - flexX0 - f.width(label)) / 2, textY,
-                color(live ? AssistHud.AMBER : AssistHud.DIM), false);
+                color(live ? AssistHud.TEXT : AssistHud.DIM), false);
     }
 
     private static boolean hit(double mx, double my, int x0, int y0, int x1, int y1) {
@@ -292,8 +282,8 @@ public final class SummaryScreen extends Screen {
         int textY = y0 + (BUTTON_H - 7) / 2;
         boolean hover = mouseX >= x0 && mouseX < x1 && mouseY >= y0 && mouseY < y1;
         g.fill(x0, y0, x1, y1, color(hover ? 0x2E2E2E : BUTTON));
-        box(g, x0, y0, x1, y1, color(AssistHud.AMBER));
-        g.text(f, s.sellOff(), x0 + (x1 - x0 - f.width(s.sellOff())) / 2, textY, color(AssistHud.AMBER), false);
+        box(g, x0, y0, x1, y1, color(hover ? AssistHud.TEXT : 0x565659));
+        g.text(f, s.sellOff(), x0 + (x1 - x0 - f.width(s.sellOff())) / 2, textY, color(AssistHud.TEXT), false);
     }
 
     private void button(GuiGraphicsExtractor g, Font f, String label, int x0, int y0, int x1, int y1, int textY,
@@ -303,18 +293,6 @@ public final class SummaryScreen extends Screen {
         box(g, x0, y0, x1, y1, color(hover ? 0x5A5A5A : 0x3A3A3A));
         g.text(f, label, x0 + (x1 - x0 - f.width(label)) / 2, textY,
                 color(hover ? AssistHud.AMBER : AssistHud.TEXT), false);
-    }
-
-    private static float pulse(long t) {
-        return 0.5f - 0.5f * (float) Math.cos(t / 1400.0 * Math.PI * 2);
-    }
-
-    private void glow(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, long t) {
-        float p = pulse(t);
-        for (int i = 4; i >= 1; i--) {
-            float alpha = (0.05f + 0.1f * p) * (5 - i) / 4f;
-            g.fill(x0 - i, y0 - i, x1 + i, y1 + i, color(AssistHud.AMBER, alpha));
-        }
     }
 
     private int speed(GuiGraphicsExtractor g, Font f, Summary.Speed sp, int left, int right, int y, long t) {
@@ -376,13 +354,12 @@ public final class SummaryScreen extends Screen {
         h += 8 * BIG + 5;
         h += LINE + 8;
         h += s.lines().height(LINE);
-        h += chartH + 8;
-        if (s.best() != null) h += 16 + 6;
-        if (s.goal() != null) h += LINE + 3 + 8;
+        if (chartH > 0) h += chartH + 8;
+        if (showBest) h += 16 + 6;
+        if (showGoal) h += LINE + 3 + 8;
         h += heldLines * LINE;
-        if (s.sellOff() != null) h += sellInline ? BUTTON_H - LINE : BUTTON_H + 4;
+        if (s.sellOff() != null) h += 9 + BUTTON_H;
         if (heldLines > 0) h += 4;
-        h += speedHeight();
         h += 3 + 1 + FOOT_GAP + BUTTON_H;
         return h;
     }
@@ -397,6 +374,7 @@ public final class SummaryScreen extends Screen {
         for (double v = firstTick(); v <= yMax; v += yStep) {
             int yy = y(v, plotT, plotB);
             g.fill(plotL, yy, plotR, yy + 1, color(v == 0 ? 0x333333 : GRID));
+            if (chartH < 58 && Math.round(v / yStep) % 2 != 0) continue;
             String label = axisLabel(v);
             g.text(f, label, plotL - 5 - f.width(label), yy - 4, color(AssistHud.DIM), false);
         }
@@ -527,29 +505,47 @@ public final class SummaryScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
         double mx = event.x(), my = event.y();
-        if (shotShown && mx >= shotX0 && mx < shotX1 && my >= shotY0 && my < shotY1) {
-            if (shotStage == 0) shotStage = 1;
+        if (event.button() != 0 || shotStage > 0 || flexStage > 0) return true;
+        if (dialog.open()) {
+            dialog.click(mx, my);
             return true;
         }
-        if (s.sellOff() != null && mx >= sellX0 && mx < sellX1 && my >= sellY0 && my < sellY1) {
-            AssistClient client = AssistClient.get();
-            if (client != null) client.finish("", true);
+        if (speedOpen) {
+            int back = (height - speedHeight() - 50) / 2 + speedHeight() + 15;
+            if (hit(mx, my, cardX0 + PAD, back, cardX1 - PAD, back + BUTTON_H)) speedOpen = false;
+            return true;
+        }
+        if (s.speed() != null && hit(mx, my, speedX - 2, speedY - 4, speedRight + 2, speedY + 12)) {
+            speedOpen = true;
+            return true;
+        }
+        if (hit(mx, my, shotX0, shotY0, shotX1, shotY1)) {
+            shotStage = 1;
+            return true;
+        }
+        if (s.sellOff() != null && hit(mx, my, keepX, sellY0, sellX0 - 6, sellY1)) {
             onClose();
             return true;
         }
-        if (s.shareUrl() != null && hit(mx, my, shareX0, shareY0, shareX1, shareY1)) {
-            AssistClient client = AssistClient.get();
-            if (client != null) client.openReplay(s.shareUrl(), s.shareId());
-            glow = false;
-            ModConfig cfg = ModConfig.get();
-            if (!cfg.replayClicked) {
-                cfg.replayClicked = true;
-                cfg.save();
-            }
+        if (s.sellOff() != null && hit(mx, my, sellX0, sellY0, sellX1, sellY1)) {
+            dialog.show("Start guided sale?", "You may cancel orders and sell instantly.",
+                    "You could earn less than the listed price.", "Start guide", () -> {
+                AssistClient client = AssistClient.get();
+                if (client != null) client.finish("", true);
+                onClose();
+            });
             return true;
         }
-        if (flexShown && flexStage == 0 && hit(mx, my, flexX0, flexY0, flexX1, flexY1)) {
-            if (Flex.press(s.flex())) flexStage = 1;
+        if (s.shareUrl() != null && hit(mx, my, shareX0, shareY0, shareX1, shareY1)) {
+            dialog.show("Open replay in browser?", "View this session on flipperx.digital.",
+                    "This opens your default browser.", "Open replay", () -> {
+                AssistClient client = AssistClient.get();
+                if (client != null) client.openReplay(s.shareUrl(), s.shareId());
+            });
+            return true;
+        }
+        if (flexShown && hit(mx, my, flexX0, flexY0, flexX1, flexY1)) {
+            dialog.post(s.flex(), () -> { if (Flex.press(s.flex())) flexStage = 1; });
             return true;
         }
         if (hit(mx, my, closeX0, closeY0, closeX1, closeY1)) {
@@ -583,6 +579,13 @@ public final class SummaryScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (dialog.open() || speedOpen) {
+            if (event.key() == Compat.KEY_ESCAPE) {
+                dialog.close();
+                speedOpen = false;
+            }
+            return true;
+        }
         boolean held = event.hasControlDown() || event.hasControlDownWithQuirk() || event.hasAltDown();
         if (Compat.isModifierKey(event.key()) || held) return super.keyPressed(event);
         AssistClient client = AssistClient.get();

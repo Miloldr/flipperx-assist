@@ -23,8 +23,17 @@ public final class AssistCommand {
                     AssistClient.get().resetHud();
                     return 1;
                 })))
-                .then(ClientCommands.literal("login").executes(ctx -> {
-                    AssistClient.get().requestLink();
+                .then(ClientCommands.literal("login")
+                        .executes(ctx -> {
+                            AssistClient.get().requestLink(false);
+                            return 1;
+                        })
+                        .then(ClientCommands.literal("open").executes(ctx -> {
+                            AssistClient.get().requestLink(true);
+                            return 1;
+                        })))
+                .then(ClientCommands.literal("helpers").executes(ctx -> {
+                    AssistClient.get().helpersMenu();
                     return 1;
                 }))
                 .then(ClientCommands.literal("logout").executes(ctx -> {
@@ -182,6 +191,10 @@ public final class AssistCommand {
                     return 1;
                 }))
                 .then(ClientCommands.literal("reminders")
+                        .then(ClientCommands.literal("later").executes(ctx -> {
+                            AssistClient.get().dismissLogin();
+                            return 1;
+                        }))
                         .then(ClientCommands.literal("off").executes(ctx -> {
                             AssistClient.get().loginReminders(false);
                             return 1;

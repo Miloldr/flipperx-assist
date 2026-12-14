@@ -23,7 +23,7 @@ public final class SlotHighlight {
 
     public record Look(int rgb, boolean fill, int width, Pulse pulse) {
         public static final String DEFAULT_COLOR = "#3D8BE8";
-        public static final Look DEFAULT = new Look(0x3D8BE8, true, 2, Pulse.ALWAYS);
+        public static final Look DEFAULT = new Look(0x3D8BE8, true, 2, Pulse.MOVES);
         public static final int RIGHT = 0xE0559E;
         public static final int RIGHT_ALT = 0x4CC38A;
 
@@ -41,16 +41,14 @@ public final class SlotHighlight {
         }
     }
 
-    private static final float GLIDE_TAU_MS = 55f;
     private static final double PULSE_S = 1.6;
     private static final long MOVE_PULSE_MS = 3200;
     private static final int CORNER = 6;
     private static final long READY_FLASH_MS = 300;
 
-    private float x = Float.NaN, y;
     private int targetX, targetY;
     private Object screen;
-    private long lastNs, movedAt;
+    private long movedAt;
 
     public void draw(GuiGraphicsExtractor g, Object screen, int slotX, int slotY, Look look, boolean right) {
         draw(g, screen, slotX, slotY, look, right, 0, 0);
@@ -58,23 +56,9 @@ public final class SlotHighlight {
 
     public void draw(GuiGraphicsExtractor g, Object screen, int slotX, int slotY, Look look, boolean right,
                      long coolStart, long coolEnd) {
-        long nowNs = System.nanoTime();
-        float dt = lastNs == 0 ? 0f : Math.min(100f, (nowNs - lastNs) / 1_000_000f);
-        lastNs = nowNs;
         long now = System.currentTimeMillis();
-        if (Float.isNaN(x) || this.screen != screen) {
-            x = slotX; y = slotY;
-            this.screen = screen;
-            movedAt = now;
-        } else {
-            if (slotX != targetX || slotY != targetY) movedAt = now;
-            float k = AssistHud.approach(dt, GLIDE_TAU_MS);
-            x += (slotX - x) * k;
-            y += (slotY - y) * k;
-        }
-        targetX = slotX; targetY = slotY;
-
-        int sx = Math.round(x), sy = Math.round(y);
+        moved(screen, slotX, slotY, now);
+        int sx = slotX, sy = slotY;
         int rgb = right ? look.rightRgb() : look.rgb();
         int w = look.width();
         int x0 = sx - 1, y0 = sy - 1, x1 = sx + 17, y1 = sy + 17;
@@ -83,15 +67,20 @@ public final class SlotHighlight {
             cooling(g, x0, y0, x1, y1, w, rgb, p, look.fill());
             return;
         }
-        float flash = coolEnd > 0 && now - coolEnd < READY_FLASH_MS ? 1f - (now - coolEnd) / (float) READY_FLASH_MS : 0f;
-        float alpha = flash > 0f ? 1f : alpha(look.pulse(), now);
-        int line = AssistHud.argb(rgb, alpha);
+        float flash = !ModConfig.get().reducedMotion && coolEnd > 0 && now - coolEnd < READY_FLASH_MS
+                ? 1f - (now - coolEnd) / (float) READY_FLASH_MS : 0f;
         if (look.fill() || flash > 0f) {
-            float a = (look.fill() ? 0.25f : 0f) + 0.35f * flash;
-            g.fill(x0 + w, y0 + w, x1 - w, y1 - w, AssistHud.argb(rgb, a));
+            float a = (look.fill() ? 0.25f * alpha(look.pulse(), now) : 0f) + 0.35f * flash;
+            g.fill(x0, y0, x1, y1, AssistHud.argb(rgb, a));
         }
-        if (right) corners(g, x0, y0, x1, y1, w, line);
-        else ring(g, x0, y0, x1, y1, w, line);
+        int line = AssistHud.argb(rgb, 1f);
+        if (right) {
+            corners(g, x0, y0, x1, y1, w + 1, 0xFF101010);
+            corners(g, x0, y0, x1, y1, w, line);
+        } else {
+            ring(g, x0, y0, x1, y1, w + 1, 0xFF101010);
+            ring(g, x0, y0, x1, y1, w, line);
+        }
     }
 
     public void drawArea(GuiGraphicsExtractor g, Object screen, int slotX, int slotY, List<int[]> slots, Look look,
@@ -101,20 +90,23 @@ public final class SlotHighlight {
             draw(g, screen, slotX, slotY, look, right, coolStart, coolEnd);
             return;
         }
-        lastNs = System.nanoTime();
-        if (Float.isNaN(x) || this.screen != screen || slotX != targetX || slotY != targetY) movedAt = now;
-        x = slotX; y = slotY;
-        targetX = slotX; targetY = slotY;
-        this.screen = screen;
+        moved(screen, slotX, slotY, now);
         int rgb = right ? look.rightRgb() : look.rgb();
         List<int[]> rects = new ArrayList<>(slots.size());
         for (int[] s : slots) rects.add(new int[]{s[0] - 1, s[1] - 1, s[0] + 17, s[1] + 17});
-        area(g, rects, look.width(), look.fill() ? AssistHud.argb(rgb, 0.25f) : 0,
-                AssistHud.argb(rgb, alpha(look.pulse(), now)), SLOT_BG, 1);
+        area(g, rects, look.width() + 1, 0, 0xFF101010, SLOT_BG, 1);
+        area(g, rects, look.width(), look.fill() ? AssistHud.argb(rgb, 0.25f * alpha(look.pulse(), now)) : 0,
+                AssistHud.argb(rgb, 1f), SLOT_BG, 1);
+    }
+
+    private void moved(Object screen, int slotX, int slotY, long now) {
+        if (this.screen != screen || slotX != targetX || slotY != targetY) movedAt = now;
+        targetX = slotX;
+        targetY = slotY;
+        this.screen = screen;
     }
 
     public void clear() {
-        x = Float.NaN;
         screen = null;
     }
 
@@ -162,6 +154,7 @@ public final class SlotHighlight {
     }
 
     private float alpha(Pulse pulse, long now) {
+        if (ModConfig.get().reducedMotion) return 1f;
         return switch (pulse) {
             case ALWAYS -> 0.72f + 0.28f * (float) Math.sin(now / 1000.0 * Math.PI * 2 / PULSE_S);
             case MOVES -> {

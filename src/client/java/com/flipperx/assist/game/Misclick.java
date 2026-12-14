@@ -99,6 +99,11 @@ public final class Misclick {
         return step.guard().block().contains(slot);
     }
 
+    public static boolean blocked(Step step) {
+        return shownSlot >= 0 && shownSlot == step.slot() && step.reads(lastStep)
+                && shownMenu == GameUtil.currentScreen() && System.currentTimeMillis() - shownAt < SHOW_MS;
+    }
+
     public static void render(GuiGraphicsExtractor g, AbstractContainerScreen<?> menu, Step step) {
         long since = System.currentTimeMillis() - shownAt;
         if (shownSlot < 0 || menu != shownMenu || since > SHOW_MS) return;

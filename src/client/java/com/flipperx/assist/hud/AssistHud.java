@@ -7,6 +7,7 @@ import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.game.Location;
+import com.flipperx.assist.game.Misclick;
 import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
 
 import net.minecraft.client.Minecraft;
@@ -26,7 +27,7 @@ public final class AssistHud {
 
     private static final int PAD = 6;
     private static final int LINE = 11;
-    private static final int MAX_WIDTH = 280;
+    private static final int MAX_WIDTH = 202;
     private static final int GOAL_BAR = 4;
     private static final int LIMIT_BAR = 3;
     private static final int ROW_GAP = 6;
@@ -37,23 +38,18 @@ public final class AssistHud {
     private static final int GAP = 6;
     private static final int TOP_Y = 8;
 
-    private static final int BG = 0x121212;
-    private static final float BG_ALPHA = 0xD0 / 255f;
-    public static final int BORDER = 0x2A2A2A;
+    private static final int BG = 0x131416;
+    private static final float BG_ALPHA = 0xF8 / 255f;
+    public static final int BORDER = 0x37393B;
     public static final int AMBER = 0xE8A33D;
     public static final int TEXT = 0xE8E8E8;
-    public static final int DIM = 0x8A8A8A;
+    public static final int DIM = 0xB4B5B9;
     public static final int WARN = 0xD9534F;
     private static final int TRACK = 0x2A2A2A;
     private static final int LIGHT = mix(TRACK, AMBER, 0.42f);
 
-    private static final float FADE_MS = 180f;
-    private static final float FADE_FROM = 0.4f;
     private static final float NOTICE_FADE_MS = 400f;
-    private static final float MOVE_TAU_MS = 70f;
-    private static final float DIM_TAU_MS = 120f;
     private static final float GOAL_TAU_MS = 220f;
-    private static final float DIMMED = 0.55f;
     private static final float COUNT_MS = 650f;
     private static final float GLOW_MS = 1100f;
     private static final float DELTA_MS = 2200f;
@@ -70,8 +66,6 @@ public final class AssistHud {
     private static float goalX = Float.NaN, goalY;
 
     private static long lastFrameNs;
-    private static float px = Float.NaN, py, ph;
-    private static float dim = 1f;
     private static double shownProfit = Double.NaN, countFrom, countTo;
     private static long countAt, glowAt;
     private static float goalShown = -1f;
@@ -122,20 +116,30 @@ public final class AssistHud {
         int inner = width - PAD * 2;
         Step step = state.step();
 
-        String title = running ? headline(step) : "Bazaar Assist";
-        String detail = running ? detail(step) : null;
-        String hint = running ? step.hint() : state.status();
-        boolean iconSpace = running && step.itemId() != null;
-
-        float age = now - state.stepSince();
-        boolean fresh = running && state.previous() != Step.NONE && !headline(state.previous()).equals(title);
-        float fade = fresh ? ease(Math.min(1f, age / FADE_MS)) : 1f;
+        boolean stale = running && !state.current() && step.isPlayers();
+        boolean show = running && !stale;
+        String title = show ? headline(step) : running ? "" : "Bazaar Assist";
+        String detail = show ? detail(step) : null;
+        String hint = show ? step.hint() : running ? "" : state.status();
+        boolean iconSpace = show && step.itemId() != null;
+        boolean compact = !cfg.fullHud && running;
         List<Line> titles = new ArrayList<>();
-        addLines(titles, title, inner - (iconSpace ? 20 : 0), running ? titleColor(step, cfg) : AMBER);
-
+        int titleWidth = inner - (iconSpace ? 20 : 0);
+        String wait = show ? step.countdown(now) : "";
+        if (!wait.isEmpty() || (show && !step.cue().button().isBlank())) {
+            addLines(titles, wait.isEmpty() ? step.cue().button() : wait, titleWidth,
+                    !wait.isEmpty() ? AMBER : "right".equals(step.click()) ? mix(titleColor(step, cfg), 0xFFFFFF, .35f) : 0x81BFFF);
+            addLines(titles, step.cue().action().isBlank() ? title : step.cue().action(), titleWidth, TEXT);
+        } else {
+            addLines(titles, title, titleWidth, running ? titleColor(step, cfg) : AMBER);
+        }
         List<Line> lines = new ArrayList<>();
-        addLines(lines, detail, inner, TEXT);
-        addLines(lines, hint, inner, DIM);
+        addLines(lines, show && !step.cue().detail().isBlank() ? step.cue().detail() : detail, inner, TEXT);
+        if (show && !step.cue().blocked().isBlank() && Misclick.blocked(step)) {
+            addLines(lines, step.cue().blocked(), inner, 0xFF9284);
+        } else {
+            addLines(lines, hint, inner, DIM);
+        }
         String notice = state.notice();
         int noticeStart = lines.size();
         addLines(lines, notice, inner, AMBER);
@@ -147,8 +151,8 @@ public final class AssistHud {
         }
         if (state.linked()) addLines(lines, state.cookieWarning(), inner, WARN);
 
-        boolean money = state.linked() && (state.profit() != 0 || running);
-        AssistState.Goal goal = state.linked() ? state.goal() : null;
+        boolean money = state.resumePending() || (state.linked() && (state.profit() != 0 || running));
+        AssistState.Goal goal = state.linked() && !compact ? state.goal() : null;
         AssistState.Limit limit = state.linked() ? state.limit() : null;
         if (limit == null) limitShown = -1f;
         AssistState.Finish finish = state.linked() && running ? state.finish() : null;
@@ -165,7 +169,13 @@ public final class AssistHud {
                 ? spill(font, runInline ? profitWidth + font.width(" " + runText) : profitWidth,
                         moneyRight(state), inner) : List.of();
         List<List<FormattedCharSequence>> rowSpills = new ArrayList<>();
-        for (AssistState.Row row : rows) rowSpills.add(spill(font, rowLeftWidth(font, row), row.right(), inner));
+        for (AssistState.Row row : rows) {
+            if (row.right().isEmpty() && !row.label().isEmpty()) {
+                rowSpills.add(spill(font, font.width(row.label()), row.value(), inner));
+            } else {
+                rowSpills.add(spill(font, rowLeftWidth(font, row), row.right(), inner));
+            }
+        }
         List<FormattedCharSequence> finishSpill = finish != null
                 ? spill(font, font.width(finish.label()), finish.right(), inner) : List.of();
         List<FormattedCharSequence> limitSpill = limit != null
@@ -175,24 +185,14 @@ public final class AssistHud {
         int spilled = moneySpill.size() + runLines + finishSpill.size() + limitSpill.size() + goalSpill.size();
         for (List<FormattedCharSequence> r : rowSpills) spilled += r.size();
 
-        int titleHeight = Math.max(iconSpace ? 16 : LINE, titles.size() * LINE);
+        int titleHeight = Math.max(iconSpace ? 16 : LINE, titles.size() * LINE) + 4;
         int footHeight = (money ? LINE : 0) + rows.size() * LINE + (finish != null ? LINE + GOAL_BAR : 0)
                 + (limit != null ? LINE + LIMIT_BAR : 0) + (goal != null ? LINE + GOAL_BAR : 0)
                 + Math.max(0, bars - 1) * ROW_GAP + spilled * LINE;
-        int targetHeight = PAD * 2 + titleHeight + lines.size() * LINE + footHeight;
+        int targetHeight = PAD * 2 + titleHeight + lines.size() * LINE + (footHeight > 0 ? 11 : 0) + footHeight;
 
         int[] anchor = anchor(g, cfg, manual, width, targetHeight, beside, s);
-        float ax = anchor[0] * s, ay = anchor[1] * s;
-        px = ax;
-        py = ay;
-        if (Float.isNaN(ph)) ph = targetHeight;
-        ph += (targetHeight - ph) * approach(dt, MOVE_TAU_MS);
-        if (Math.abs(ph - targetHeight) < 0.5f) ph = targetHeight;
-
-        float dimTarget = running && !state.current() && step.isPlayers() ? DIMMED : 1f;
-        dim += (dimTarget - dim) * approach(dt, DIM_TAU_MS);
-
-        int gx = Math.round(px), gy = Math.round(py), height = Math.round(ph);
+        int gx = Math.round(anchor[0] * s), gy = Math.round(anchor[1] * s), height = targetHeight;
         drawnX = gx; drawnY = gy; drawnScale = s;
         drawnWidth = (int) Math.ceil(width * s);
         drawnHeight = (int) Math.ceil(height * s);
@@ -202,8 +202,8 @@ public final class AssistHud {
         g.pose().scale(s, s);
         int x = 0, y = 0;
 
-        g.fill(x, y, x + width, y + height, argb(BG, BG_ALPHA * dim));
-        int border = argb(BORDER, dim);
+        g.fill(x, y, x + width, y + height, argb(BG, BG_ALPHA));
+        int border = argb(BORDER, 1f);
         g.fill(x, y, x + width, y + 1, border);
         g.fill(x, y + height - 1, x + width, y + height, border);
         g.fill(x, y, x + 1, y + height, border);
@@ -211,22 +211,25 @@ public final class AssistHud {
 
         g.enableScissor(x, y, x + width, y + height);
         if (iconSpace) {
-            ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), x + PAD, y + PAD, argb(0xFFFFFF, dim));
+            ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), x + PAD, y + PAD, argb(0xFFFFFF, 1f));
         }
         int textX = x + PAD + (iconSpace ? 20 : 0);
         int cursor = y + PAD;
-        int slide = Math.round((1f - fade) * 4f);
         for (Line line : titles) {
-            g.text(mc.font, line.text(), textX, cursor + slide, argb(line.color(), (FADE_FROM + (1f - FADE_FROM) * fade) * dim), false);
+            g.text(mc.font, line.text(), textX, cursor, argb(line.color(), 1f), false);
             cursor += LINE;
         }
         cursor = y + PAD + titleHeight;
         for (int i = 0; i < lines.size(); i++) {
             Line line = lines.get(i);
-            float alpha = dim;
+            float alpha = 1f;
             if (i >= noticeStart && i < noticeEnd) alpha *= noticeAlpha(state, now);
             g.text(mc.font, line.text(), x + PAD, cursor, argb(line.color(), alpha), false);
             cursor += LINE;
+        }
+        if (footHeight > 0) {
+            g.fill(x + PAD, cursor + 4, x + width - PAD, cursor + 5, border);
+            cursor += 11;
         }
         moneyX = goalX = Float.NaN;
         if (money) {
@@ -267,12 +270,12 @@ public final class AssistHud {
     private static int drawRight(GuiGraphicsExtractor g, Font font, String text, List<FormattedCharSequence> spill,
                                  int left, int right, int top) {
         if (spill.isEmpty()) {
-            if (!text.isEmpty()) g.text(font, text, right - font.width(text), top, argb(DIM, dim), false);
+            if (!text.isEmpty()) g.text(font, text, right - font.width(text), top, argb(DIM, 1f), false);
             return top + LINE;
         }
         int y = top + LINE;
         for (FormattedCharSequence line : spill) {
-            g.text(font, line, left, y, argb(DIM, dim), false);
+            g.text(font, line, left, y, argb(DIM, 1f), false);
             y += LINE;
         }
         return y;
@@ -296,6 +299,7 @@ public final class AssistHud {
     }
 
     private static String limitRight(AssistState.Limit limit) {
+        if (!ModConfig.get().fullHud) return "~" + compact(limit.left()) + " left";
         return limit.hoursLeft() != null
                 ? compact(limit.left()) + " left, out in about " + duration(limit.hoursLeft())
                 : "about " + compact(limit.left()) + " left";
@@ -324,15 +328,15 @@ public final class AssistHud {
             countAt = now;
             if (target > countFrom) glowAt = now;
         }
-        float t = Math.min(1f, (now - countAt) / COUNT_MS);
+        float t = ModConfig.get().reducedMotion ? 1f : Math.min(1f, (now - countAt) / COUNT_MS);
         shownProfit = countFrom + (countTo - countFrom) * easeOut3(t);
         float glow = glowAt == 0 ? 0f : 1f - Math.min(1f, (now - glowAt) / GLOW_MS);
 
         String label = "Profit ";
-        g.text(font, label, left, top, argb(DIM, dim), false);
+        g.text(font, label, left, top, argb(DIM, 1f), false);
         int lw = font.width(label);
         String value = compact(shownProfit);
-        g.text(font, value, left + lw, top, argb(mix(TEXT, AMBER, glow), dim), false);
+        g.text(font, value, left + lw, top, argb(mix(TEXT, AMBER, glow), 1f), false);
         int vw = font.width(value);
         moneyX = left + lw + vw / 2f;
         moneyY = top;
@@ -342,7 +346,7 @@ public final class AssistHud {
         float pop = 0f;
         int lift = 0;
         String d = "";
-        if (deltaAt != 0 && now - deltaAt < DELTA_MS) {
+        if (!ModConfig.get().reducedMotion && deltaAt != 0 && now - deltaAt < DELTA_MS) {
             float a = now - deltaAt;
             float in = Math.min(1f, a / 140f);
             float out = a > DELTA_MS * 0.7f ? 1f - (a - DELTA_MS * 0.7f) / (DELTA_MS * 0.3f) : 1f;
@@ -354,13 +358,13 @@ public final class AssistHud {
         boolean popOverRun = pop > 0 && runInline && end + runWidth + 5 + font.width(d) > right;
         if (popOverRun) runAlpha = 1f - pop;
         if (runInline) {
-            g.text(font, " " + runText, end, top, argb(DIM, runAlpha * dim), false);
+            g.text(font, " " + runText, end, top, argb(DIM, runAlpha), false);
         } else if (!runText.isEmpty()) {
-            g.text(font, runText, left, top + LINE, argb(DIM, dim), false);
+            g.text(font, runText, left, top + LINE, argb(DIM, 1f), false);
         }
         if (pop > 0) {
             int at = popOverRun ? end + 5 : end + runWidth + 5;
-            g.text(font, d, at, top + lift, argb(delta < 0 ? WARN : AMBER, pop * dim), false);
+            g.text(font, d, at, top + lift, argb(delta < 0 ? WARN : AMBER, pop), false);
             if (spill.isEmpty() && at + font.width(d) + TEXT_GAP > right - font.width(rightText)) {
                 rightAlpha = 1f - pop;
             }
@@ -368,22 +372,39 @@ public final class AssistHud {
         int runLines = !runText.isEmpty() && !runInline ? 1 : 0;
         if (spill.isEmpty()) {
             if (!rightText.isEmpty()) {
-                g.text(font, rightText, right - font.width(rightText), top, argb(DIM, rightAlpha * dim), false);
+                g.text(font, rightText, right - font.width(rightText), top, argb(DIM, rightAlpha), false);
             }
             return;
         }
         int y = top + LINE * (1 + runLines);
+        if (state.profitPerHour() != null && font.width("Hourly rate") + TEXT_GAP + font.width(rightText) <= right - left) {
+            g.text(font, "Hourly rate", left, y, argb(DIM, 1f), false);
+            g.text(font, rightText, right - font.width(rightText), y, argb(DIM, 1f), false);
+            return;
+        }
         for (FormattedCharSequence line : spill) {
-            g.text(font, line, left, y, argb(DIM, dim), false);
+            g.text(font, line, left, y, argb(DIM, 1f), false);
             y += LINE;
         }
     }
 
     private static void drawRow(GuiGraphicsExtractor g, Font font, AssistState.Row row, int left, int right,
                                 int top, List<FormattedCharSequence> spill) {
+        if (row.right().isEmpty() && !row.label().isEmpty()) {
+            g.text(font, row.label(), left, top, argb(DIM, 1f), false);
+            if (spill.isEmpty()) {
+                g.text(font, row.value(), right - font.width(row.value()), top, argb(TEXT, 1f), false);
+            } else {
+                for (FormattedCharSequence line : spill) {
+                    top += LINE;
+                    g.text(font, line, left, top, argb(TEXT, 1f), false);
+                }
+            }
+            return;
+        }
         String label = row.label().isEmpty() ? "" : row.label() + " ";
-        g.text(font, label, left, top, argb(DIM, dim), false);
-        g.text(font, row.value(), left + font.width(label), top, argb(TEXT, dim), false);
+        g.text(font, label, left, top, argb(DIM, 1f), false);
+        g.text(font, row.value(), left + font.width(label), top, argb(TEXT, 1f), false);
         drawRight(g, font, row.right(), spill, left, right, top);
     }
 
@@ -392,11 +413,11 @@ public final class AssistHud {
         float frac = goal.target() > 0 ? (float) Math.clamp(goal.progress() / goal.target(), 0.0, 1.0) : 0f;
         if (goalShown < 0) goalShown = frac;
         goalShown += (frac - goalShown) * approach(dt, GOAL_TAU_MS);
-        g.text(font, goalName(goal), left, top, argb(TEXT, dim), false);
+        g.text(font, goalName(goal), left, top, argb(TEXT, 1f), false);
         int bar = drawRight(g, font, goalRight(goal), spill, left, right, top);
-        g.fill(left, bar, right, bar + 2, argb(TRACK, dim));
+        g.fill(left, bar, right, bar + 2, argb(TRACK, 1f));
         int filled = Math.round((right - left) * goalShown);
-        if (filled > 0) g.fill(left, bar, left + filled, bar + 2, argb(AMBER, dim));
+        if (filled > 0) g.fill(left, bar, left + filled, bar + 2, argb(AMBER, 1f));
         goalX = left + filled;
         goalY = bar;
     }
@@ -409,19 +430,19 @@ public final class AssistHud {
         float k = approach(dt, GOAL_TAU_MS);
         finishSolid += (solid - finishSolid) * k;
         finishLight += (light - finishLight) * k;
-        g.text(font, finish.label(), left, top, argb(TEXT, dim), false);
+        g.text(font, finish.label(), left, top, argb(TEXT, 1f), false);
         int bar = drawRight(g, font, finish.right(), spill, left, right, top);
-        g.fill(left, bar, right, bar + 2, argb(TRACK, dim));
+        g.fill(left, bar, right, bar + 2, argb(TRACK, 1f));
         int span = right - left;
         if (finish.time()) {
             int used = Math.round(span * finishSolid);
-            if (used > 0) g.fill(left, bar, left + used, bar + 2, argb(DIM, dim));
+            if (used > 0) g.fill(left, bar, left + used, bar + 2, argb(DIM, 1f));
             return;
         }
         int lit = Math.round(span * finishLight);
-        if (lit > 0) g.fill(left, bar, left + lit, bar + 2, argb(LIGHT, dim));
+        if (lit > 0) g.fill(left, bar, left + lit, bar + 2, argb(LIGHT, 1f));
         int sold = Math.round(span * finishSolid);
-        if (sold > 0) g.fill(left, bar, left + sold, bar + 2, argb(AMBER, dim));
+        if (sold > 0) g.fill(left, bar, left + sold, bar + 2, argb(AMBER, 1f));
     }
 
     private static void drawLimit(GuiGraphicsExtractor g, Font font, AssistState.Limit limit, int left, int right,
@@ -429,11 +450,12 @@ public final class AssistHud {
         float frac = limit.cap() > 0 ? (float) Math.clamp(limit.used() / limit.cap(), 0.0, 1.0) : 0f;
         if (limitShown < 0) limitShown = frac;
         limitShown += (frac - limitShown) * approach(dt, GOAL_TAU_MS);
-        g.text(font, LIMIT_LABEL, left, top, argb(TEXT, dim), false);
+        g.text(font, LIMIT_LABEL, left, top, argb(TEXT, 1f), false);
         int bar = drawRight(g, font, limitRight(limit), spill, left, right, top) - 1;
-        g.fill(left, bar, right, bar + 1, argb(TRACK, dim));
+        if (!ModConfig.get().fullHud) return;
+        g.fill(left, bar, right, bar + 1, argb(TRACK, 1f));
         int filled = Math.round((right - left) * limitShown);
-        if (filled > 0) g.fill(left, bar, left + filled, bar + 1, argb(DIM, dim));
+        if (filled > 0) g.fill(left, bar, left + filled, bar + 1, argb(DIM, 1f));
     }
 
     public static float[] moneyAnchor() {

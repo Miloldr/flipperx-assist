@@ -16,9 +16,9 @@ import java.util.Locale;
 public final class SignOverlay {
     private static final int AMBER = 0xFFE8A33D;
     private static final int WHITE = 0xFFF2F2F2;
-    private static final int GREY = 0xFF7A7A7A;
+    private static final int GREY = 0xFFB4B5B9;
     private static final int GREEN = 0xFF7CCB6B;
-    private static final int RED = 0xFFD9534F;
+    private static final int RED = 0xFFFF9284;
     private static final int DONE_TOP = 144;
 
     private SignOverlay() {}
@@ -58,12 +58,11 @@ public final class SignOverlay {
         }
         GhostText.Render render = GhostText.ofSign(compared, want);
         if (compared.equals(want)) {
-            drawCentered(graphics, want + "  done, press Enter", cx, y, GREEN);
+            drawCentered(graphics, "Press Enter to confirm", cx, y, GREEN);
             return;
         }
         if (render.hasRed()) {
-            drawCentered(graphics, "You typed " + typed + ", it should be " + want
-                    + ". Clear the line and type it again.", cx, y, RED);
+            drawCentered(graphics, "Enter " + want + " on line 1", cx, y, RED);
             return;
         }
         String left = render.ghost();

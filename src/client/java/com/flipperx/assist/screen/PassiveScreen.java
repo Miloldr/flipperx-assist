@@ -1,6 +1,10 @@
 package com.flipperx.assist.screen;
 
 import com.flipperx.assist.AssistClient;
+import com.flipperx.assist.config.ModConfig;
+import com.flipperx.assist.game.Compat;
+import net.minecraft.client.input.KeyEvent;
+import java.net.URI;
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.ItemIcon;
 import com.flipperx.assist.port.Port;
@@ -23,7 +27,7 @@ import java.util.Locale;
 public final class PassiveScreen extends Screen {
     private boolean byPlayer;
     private static final int PAD = 10;
-    private static final int MAX_W = 300;
+    private static final int MAX_W = 306;
     private static final int LINE = 11;
     private static final int BIG = 3;
     private static final int CHART_H = 64;
@@ -31,7 +35,7 @@ public final class PassiveScreen extends Screen {
     private static final int BUTTON_H = 20;
     private static final long WEEK_MS = 7L * 24 * 3600 * 1000;
 
-    private static final int CARD = 0x121212;
+    private static final int CARD = 0x131416;
     private static final int GRID = 0x1C1C1C;
     private static final int BASE = 0x333333;
     private static final int BUTTON = 0x1E1E1E;
@@ -44,7 +48,11 @@ public final class PassiveScreen extends Screen {
     private final long now = System.currentTimeMillis();
     private final double top;
     private float a = 1f;
-    private boolean notified;
+    private PassiveSummary.Reminder reminder;
+    private final ResultDialog dialog = new ResultDialog();
+    private long requestedAt;
+    private boolean checkingLink;
+    private int chartH;
     private int cardX0, cardY0, cardX1, cardY1;
     private int closeX0, closeY0, closeX1, closeY1;
     private int notifyX0, notifyY0, notifyX1, notifyY1;
@@ -55,6 +63,7 @@ public final class PassiveScreen extends Screen {
     public PassiveScreen(PassiveSummary summary) {
         super(Component.literal("Passive flips"));
         this.s = summary;
+        this.reminder = summary.reminder();
         double cum = 0, hi = 0;
         for (double p : summary.profits()) {
             cum += p;
@@ -84,6 +93,7 @@ public final class PassiveScreen extends Screen {
     }
 
     private float appear() {
+        if (ModConfig.get().reducedMotion) return 1f;
         return AssistHud.easeOut3(Math.min(1f, (System.currentTimeMillis() - openedAt) / 240f));
     }
 
@@ -92,8 +102,8 @@ public final class PassiveScreen extends Screen {
         h += LINE + 3;
         h += 8 * BIG + 6;
         h += s.lines().height(LINE);
-        h += LINE + 8;
-        h += CHART_H + 4 + LINE + 6;
+        h += LINE + 8 + 21;
+        h += chartH + 4 + LINE + 6;
         if (s.best() != null) h += 16 + 6;
         if (s.goal() != null) h += LINE + 3 + 8;
         h += 3 + 1 + FOOT_GAP + BUTTON_H;
@@ -102,15 +112,18 @@ public final class PassiveScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        if (flexStage > 0) {
+        int mx = mouseX, my = mouseY;
+        if (flexStage > 0 || dialog.open()) {
             mouseX = -1;
             mouseY = -1;
             if (flexStage == 1) flexStage = 2;
         }
-        long t = System.currentTimeMillis() - openedAt;
-        a = appear();
+        long t = ModConfig.get().reducedMotion || flexStage > 0 ? 3000 : System.currentTimeMillis() - openedAt;
+        a = t >= 3000 ? 1f : appear();
         Font f = font;
         int w = Math.min(MAX_W, width - 24);
+        chartH = CHART_H;
+        chartH = Math.max(12, Math.min(chartH, chartH + height - 16 - cardHeight()));
         int h = cardHeight();
         int x0 = (width - w) / 2;
         int y0 = Math.max(8, (height - h) / 2) + Math.round((1f - a) * 6f);
@@ -123,32 +136,29 @@ public final class PassiveScreen extends Screen {
         g.text(f, s.title(), left, y, color(AssistHud.DIM), false);
         closeX1 = right + 3; closeX0 = closeX1 - CLOSE; closeY0 = y - 3; closeY1 = closeY0 + CLOSE;
         Flex.closeX(g, closeX0, closeY0, CLOSE, hit(mouseX, mouseY, closeX0, closeY0, closeX1, closeY1), a);
-        g.text(f, s.span(), closeX0 - 6 - f.width(s.span()), y, color(AssistHud.DIM), false);
+        if (s.took() != null) g.text(f, s.took(), closeX0 - 6 - f.width(s.took()), y, color(AssistHud.DIM), false);
         y += LINE + 3;
 
         float k = AssistHud.easeOut3(Math.min(1f, Math.max(0f, (t - 120f) / 900f)));
         g.pose().pushMatrix();
         g.pose().translate(left, y);
         g.pose().scale(BIG, BIG);
-        g.text(f, AssistHud.plus(s.total() * k), 0, 0, color(AssistHud.AMBER), false);
+        g.text(f, AssistHud.plus(s.since() * k), 0, 0, color(AssistHud.AMBER), false);
         g.pose().popMatrix();
-        if (s.work() != null) {
-            int wx = left + f.width(AssistHud.plus(s.total())) * BIG + 6;
-            if (wx + f.width(s.work()) <= right) word(g, f, s.work(), wx, y + 7 * BIG - 7, AssistHud.DIM);
-        }
         y += 8 * BIG + 6;
-
+        word(g, f, s.sinceLabel(), left, y, AssistHud.TEXT);
+        y += LINE + 4;
+        g.fill(left, y, right, y + 1, color(AssistHud.BORDER));
+        y += 9;
+        word(g, f, s.span(), left, y, AssistHud.TEXT);
+        String week = AssistHud.plus(s.total());
+        if (s.work() != null && f.width(s.span() + week + " " + s.work()) + 8 <= right - left) week += " " + s.work();
+        word(g, f, week, right - f.width(week), y, AssistHud.DIM);
+        y += LINE + 6;
         y = s.lines().draw(left, y, LINE, (text, x, yy, rgb) -> word(g, f, text, x, yy, rgb));
 
-        int cx = word(g, f, AssistHud.plus(s.since()), left, y, AssistHud.AMBER) + 5;
-        cx = word(g, f, s.sinceLabel(), cx, y, AssistHud.DIM);
-        if (s.took() != null && right - f.width(s.took()) > cx + 8) {
-            word(g, f, s.took(), right - f.width(s.took()), y, AssistHud.DIM);
-        }
-        y += LINE + 8;
-
         chart(g, f, left, y, right, t, mouseX, mouseY);
-        y += CHART_H + 4 + LINE + 6;
+        y += chartH + 4 + LINE + 6;
 
         if (s.best() != null) {
             Summary.Best b = s.best();
@@ -156,9 +166,13 @@ public final class PassiveScreen extends Screen {
             if (ItemIcon.draw(g, b.look(), b.itemId(), b.icon(), bx, y, AssistHud.argb(0xFFFFFF, a))) {
                 bx += 20;
             }
-            bx = word(g, f, b.itemName() == null ? "" : b.itemName(), bx, y + 4, AssistHud.TEXT);
-            if (b.quantity() > 0) word(g, f, "  " + b.quantity() + "x", bx, y + 4, AssistHud.DIM);
             String gain = AssistHud.plus(b.profit());
+            int space = right - f.width(gain) - 6 - bx;
+            String name = f.plainSubstrByWidth(b.itemName() == null ? "" : b.itemName(), space);
+            String units = "  " + b.quantity() + "x";
+            boolean fits = b.quantity() > 0 && f.width(name + units) <= space;
+            bx = word(g, f, name, bx, y + 4, AssistHud.TEXT);
+            if (fits) word(g, f, units, bx, y + 4, AssistHud.DIM);
             g.text(f, gain, right - f.width(gain), y + 4, color(AssistHud.AMBER), false);
             y += 16 + 6;
         }
@@ -182,29 +196,47 @@ public final class PassiveScreen extends Screen {
         g.fill(left, y, right, y + 1, color(AssistHud.BORDER));
         y += 1 + FOOT_GAP;
         int textY = y + (BUTTON_H - 7) / 2;
-        int buttonsLeft = right + 4;
-        if (s.notifyLabel() != null) {
-            String label = notified ? "Notifications on" : s.notifyLabel();
-            notifyX1 = buttonsLeft - 4; notifyX0 = notifyX1 - Math.max(f.width(s.notifyLabel()), f.width("Notifications on")) - 20;
-            notifyY0 = y; notifyY1 = y + BUTTON_H;
-            button(g, f, label, notifyX0, notifyY0, notifyX1, notifyY1, textY, mouseX, mouseY, !notified);
-            buttonsLeft = notifyX0;
-        }
-        flexShown = false;
-        if (s.flex() != null) {
-            String label = Flex.label(s.flex());
-            flexX1 = buttonsLeft - 4;
-            flexX0 = flexX1 - Math.max(f.width(label), f.width(s.flex().label())) - 20;
+        flexShown = s.flex() != null;
+        if (flexShown) {
+            flexX0 = left; flexX1 = reminder == null ? right : left + 94;
             flexY0 = y; flexY1 = y + BUTTON_H;
-            flexShown = flexX0 >= left;
-            if (flexShown) {
-                boolean live = Flex.pressable(s.flex());
-                boolean hover = live && hit(mouseX, mouseY, flexX0, flexY0, flexX1, flexY1);
-                g.fill(flexX0, flexY0, flexX1, flexY1, color(hover ? 0x2E2E2E : BUTTON));
-                box(g, flexX0, flexY0, flexX1, flexY1, color(hover ? 0x5A5A5A : 0x3A3A3A));
-                g.text(f, label, flexX0 + (flexX1 - flexX0 - f.width(label)) / 2, textY,
-                        color(!live ? AssistHud.DIM : hover ? AssistHud.AMBER : AssistHud.TEXT), false);
-            }
+            String label = f.plainSubstrByWidth(Flex.label(s.flex()), flexX1 - left - 6);
+            button(g, f, label, left, y, flexX1, flexY1, textY, mouseX, mouseY, false);
+        }
+        if (reminder != null) {
+            String label = requestedAt > 0 ? "Checking..." : checkingLink ? "Check Discord link" : reminder.label();
+            notifyX0 = flexShown ? flexX1 + 6 : left;
+            notifyX1 = right;
+            notifyY0 = y; notifyY1 = y + BUTTON_H;
+            button(g, f, label, notifyX0, y, right, notifyY1, textY, mouseX, mouseY, requestedAt == 0 && !reminder.enabled());
+        }
+        dialog.draw(g, f, mx, my);
+    }
+
+    public void reminder(PassiveSummary.Reminder state) {
+        if (state == null) return;
+        reminder = state;
+        checkingLink = false;
+        requestedAt = 0;
+    }
+
+    private void requestReminder() {
+        AssistClient client = AssistClient.get();
+        if (client == null) return;
+        if (reminder.legacy()) {
+            client.passive("notify");
+            onClose();
+        } else if (reminder.url() != null && !checkingLink) {
+            dialog.show("Link Discord", "Open your settings and link Discord there.",
+                    "Return here to check the link.", "Open settings", () -> {
+                URI uri = URI.create(reminder.url());
+                if ("https".equals(uri.getScheme()) && "flipperx.digital".equals(uri.getHost()))
+                    checkingLink = Compat.openUri(uri);
+            });
+        } else if (client.passiveReminder(!checkingLink && !reminder.retry())) {
+            requestedAt = System.currentTimeMillis();
+        } else {
+            reminder(new PassiveSummary.Reminder("Offline. Retry", null, false, true, false));
         }
     }
 
@@ -214,6 +246,8 @@ public final class PassiveScreen extends Screen {
 
     @Override
     public void tick() {
+        if (requestedAt > 0 && System.currentTimeMillis() - requestedAt >= 8000)
+            reminder(new PassiveSummary.Reminder("No response. Retry", null, false, true, false));
         if (flexStage == 2) {
             flexStage = 0;
             Flex.capture(s.flex());
@@ -243,7 +277,7 @@ public final class PassiveScreen extends Screen {
     }
 
     private void chart(GuiGraphicsExtractor g, Font f, int left, int topY, int right, long t, int mouseX, int mouseY) {
-        int plotL = left, plotR = right, plotT = topY + 3, plotB = topY + CHART_H;
+        int plotL = left, plotR = right, plotT = topY + 3, plotB = topY + chartH;
         for (int i = 1; i <= 3; i++) {
             int yy = plotT + (plotB - plotT) * i / 4 - 1;
             g.fill(plotL, yy, plotR, yy + 1, color(GRID));
@@ -262,7 +296,7 @@ public final class PassiveScreen extends Screen {
             String label = day.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
             int lx = xx - f.width(label) / 2;
             if (lx > lastLabelR + 6 && lx + f.width(label) < nowX - 6 && lx >= plotL) {
-                g.text(f, label, lx, labelY, color(0x5E5E5E), false);
+                g.text(f, label, lx, labelY, color(AssistHud.DIM), false);
                 lastLabelR = lx + f.width(label);
             }
             day = day.plusDays(1);
@@ -335,11 +369,10 @@ public final class PassiveScreen extends Screen {
     private void button(GuiGraphicsExtractor g, Font f, String label, int x0, int y0, int x1, int y1, int textY,
                         int mouseX, int mouseY, boolean main) {
         boolean hover = mouseX >= x0 && mouseX < x1 && mouseY >= y0 && mouseY < y1;
-        g.fill(x0, y0, x1, y1, color(hover ? (main ? 0x2A2216 : 0x2E2E2E) : BUTTON));
+        g.fill(x0, y0, x1, y1, color(main ? (hover ? 0xFFCA74 : AssistHud.AMBER) : hover ? 0x2E2E2E : BUTTON));
         int edge = main ? AssistHud.AMBER : (hover ? 0x5A5A5A : 0x3A3A3A);
         box(g, x0, y0, x1, y1, color(edge));
-        int text = main || hover ? AssistHud.AMBER : AssistHud.TEXT;
-        if (!main && notified && label.equals("Notifications on")) text = AssistHud.DIM;
+        int text = main ? 0x101010 : hover ? AssistHud.AMBER : AssistHud.TEXT;
         g.text(f, label, x0 + (x1 - x0 - f.width(label)) / 2, textY, color(text), false);
     }
 
@@ -366,14 +399,17 @@ public final class PassiveScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
         double mx = event.x(), my = event.y();
-        if (s.notifyLabel() != null && !notified && mx >= notifyX0 && mx < notifyX1 && my >= notifyY0 && my < notifyY1) {
-            AssistClient client = AssistClient.get();
-            if (client != null) client.passive("notify");
-            notified = true;
+        if (event.button() != 0 || flexStage > 0) return true;
+        if (dialog.open()) {
+            dialog.click(mx, my);
             return true;
         }
-        if (flexShown && flexStage == 0 && hit(mx, my, flexX0, flexY0, flexX1, flexY1)) {
-            if (Flex.press(s.flex())) flexStage = 1;
+        if (reminder != null && !reminder.enabled() && requestedAt == 0 && hit(mx, my, notifyX0, notifyY0, notifyX1, notifyY1)) {
+            requestReminder();
+            return true;
+        }
+        if (flexShown && hit(mx, my, flexX0, flexY0, flexX1, flexY1)) {
+            dialog.post(s.flex(), () -> { if (Flex.press(s.flex())) flexStage = 1; });
             return true;
         }
         if (hit(mx, my, closeX0, closeY0, closeX1, closeY1)) {
@@ -381,5 +417,12 @@ public final class PassiveScreen extends Screen {
             return true;
         }
         return super.mouseClicked(event, doubled);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (!dialog.open()) return super.keyPressed(event);
+        if (event.key() == Compat.KEY_ESCAPE) dialog.close();
+        return true;
     }
 }

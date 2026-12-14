@@ -7,8 +7,17 @@ import com.google.gson.JsonObject;
 
 public record PassiveSummary(String title, String span, double total, double since, String sinceLabel,
                              long[] times, double[] profits, Summary.Best best, String bestLabel,
-                             String notifyLabel, String notifyCommand, Flex.Offer flex, String took,
+                             Reminder reminder, Flex.Offer flex, String took,
                              Summary.Goal goal, String work, Lines lines) {
+
+    public record Reminder(String label, String url, boolean enabled, boolean retry, boolean legacy) {
+        public static Reminder from(JsonObject o) {
+            String label = str(o, "label");
+            return label == null ? null : new Reminder(label, str(o, "url"),
+                    o.has("enabled") && o.get("enabled").getAsBoolean(),
+                    o.has("retry") && o.get("retry").getAsBoolean(), o.has("command"));
+        }
+    }
 
     public static PassiveSummary from(JsonObject o) {
         JsonArray pts = o.has("points") && o.get("points").isJsonArray() ? o.getAsJsonArray("points") : new JsonArray();
@@ -26,12 +35,8 @@ public record PassiveSummary(String title, String span, double total, double sin
                     ItemIcon.Look.from(b.get("look")),
                     b.has("quantity") ? b.get("quantity").getAsInt() : 0, num(b, "profit"));
         }
-        String notifyLabel = null, notifyCommand = null;
-        if (o.has("notify") && o.get("notify").isJsonObject()) {
-            JsonObject n = o.getAsJsonObject("notify");
-            notifyLabel = str(n, "label");
-            notifyCommand = str(n, "command");
-        }
+        Reminder reminder = o.has("notify") && o.get("notify").isJsonObject()
+                ? Reminder.from(o.getAsJsonObject("notify")) : null;
         Summary.Goal goal = null;
         if (o.has("goal") && o.get("goal").isJsonObject()) {
             JsonObject g = o.getAsJsonObject("goal");
@@ -39,7 +44,7 @@ public record PassiveSummary(String title, String span, double total, double sin
         }
         return new PassiveSummary(orElse(str(o, "title"), "Passive flips"), orElse(str(o, "span"), "this week"),
                 num(o, "total"), num(o, "since"), orElse(str(o, "since_label"), "since last check in"),
-                times, profits, best, orElse(str(o, "best_label"), "Best item"), notifyLabel, notifyCommand,
+                times, profits, best, orElse(str(o, "best_label"), "Best item"), reminder,
                 Flex.Offer.from(o.get("flex")), str(o, "took"), goal, str(o, "work"),
                 Lines.from(o.get("lines")));
     }

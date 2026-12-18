@@ -712,14 +712,16 @@ public class AssistClient implements ClientModInitializer {
     }
 
     public String tabCommand(String typed) {
-        if (!tabFillOn() || !Location.skyBlock() || !STATE.running() || !STATE.current()) return null;
+        if (!Location.skyBlock() || !STATE.running() || !STATE.current()) return null;
         AssistState.Step step = STATE.step();
+        if (!tabFillOn() && !step.fill()) return null;
         if (!step.isCommand() || !GhostText.owns(typed, step.text())) return null;
         return "/" + step.text();
     }
 
     public boolean tabChip() {
-        return tabFillOn() && config.tabFills < TAB_CHIP_USES;
+        if (!tabFillOn()) return STATE.step().isCommand() && STATE.step().fill();
+        return config.tabFills < TAB_CHIP_USES;
     }
 
     public void tabFilled() {
@@ -794,7 +796,7 @@ public class AssistClient implements ClientModInitializer {
         helperChanged("misclick", on);
     }
 
-    public void reportMisclick(int slot, AssistState.Step step, int button, boolean passed) {
+    public void reportMisclick(int slot, AssistState.Step step, int button, boolean passed, String how) {
         if (!STATE.linked() || !socket.connected()) return;
         JsonObject o = new JsonObject();
         o.addProperty("type", "misclick");
@@ -803,6 +805,7 @@ public class AssistClient implements ClientModInitializer {
         o.addProperty("label", step.label());
         o.addProperty("button", button);
         o.addProperty("passed", passed);
+        o.addProperty("how", how);
         socket.send(o);
     }
 

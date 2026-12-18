@@ -48,9 +48,11 @@ public final class ModCompat {
             new Hook("skycofl", "com.coflnet.CoflModClient", "CoflMessageMixin", "bzassist$message", "message"),
             new Hook("skycofl", "com.coflnet.CoflModClient", "CoflMessageMixin", "bzassist$oldMessage", "message"),
             new Hook("skycofl", "com.coflnet.CoflModClient", "CoflMessageMixin", "bzassist$price"),
+            new Hook("skycofl", "com.coflnet.CoflModClient", "CoflBinGuiMixin", "bzassist$auction"),
             new Hook("skycofl", "com.coflnet.config.AngryCoopProtectionManager", "CoflGuardMixin", "bzassist$off"),
             new Hook("skycofl", "com.coflnet.config.DefaultBinPriceProtectionManager", "CoflGuardMixin", "bzassist$off"),
-            new Hook("skycofl", "com.coflnet.core.SignGuidance", "CoflSignMixin", "bzassist$guide"),
+            new Hook("skycofl", "com.coflnet.core.SignGuidance", "CoflSignMixin", "bzassist$guide", "sign"),
+            new Hook("skycofl", "com.coflnet.core.SignGuidance", "CoflSignMixin", "bzassist$guideFour", "sign"),
             new Hook("skycofl", "com.coflnet.gui.BazaarAssist", "CoflBazaarAssistMixin", "bzassist$register"),
             new Hook("skycofl", "com.coflnet.gui.BazaarAssist", "CoflBazaarAssistMixin", "bzassist$guidance"));
     private static final String[] CLICK_PATH = {

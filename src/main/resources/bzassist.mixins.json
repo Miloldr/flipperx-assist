@@ -29,6 +29,7 @@
     "CoflGuardMixin",
     "CoflSignMixin",
     "CoflBazaarAssistMixin",
+    "CoflBinGuiMixin",
     "BtrBzMixin",
     "BtrBzNotifyMixin",
     "BtrBzHighlightMixin",

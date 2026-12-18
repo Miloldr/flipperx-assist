@@ -17,4 +17,11 @@ public abstract class CoflSignMixin {
                                        CallbackInfoReturnable<String> cir) {
         if (CoflPause.active() || com.flipperx.assist.game.BazaarMenus.signFromBazaar()) cir.setReturnValue(null);
     }
+
+    @Inject(method = "expectedValue(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+            at = @At("HEAD"), cancellable = true, require = 0)
+    private static void bzassist$guideFour(String fill, String search, String price, String line,
+                                           CallbackInfoReturnable<String> cir) {
+        if (CoflPause.active() || com.flipperx.assist.game.BazaarMenus.signFromBazaar()) cir.setReturnValue(null);
+    }
 }

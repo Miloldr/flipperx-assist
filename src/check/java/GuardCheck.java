@@ -39,6 +39,15 @@ public class GuardCheck {
         check(!Misclick.wrong(placed, 12, 0), "Its own slot is never refused by the block list");
         check(Misclick.wrong(placed, 14, 1), "The other price options are");
 
+        Step flip = step("{\"kind\":\"click\",\"slot\":10,\"click\":\"right\",\"guard\":{\"button\":\"right\",\"swap\":true}}");
+        check(Misclick.swaps(flip, 10, 0) && !Misclick.swaps(flip, 10, 1), "Only the wrong button is changed");
+        check(!Misclick.swaps(flip, 11, 0), "Another slot keeps its button");
+        check(!Misclick.swaps(sell, 16, 0), "Nothing is changed unless the server says so");
+        Step soft = step("{\"kind\":\"click\",\"slot\":10,\"guard\":{\"button\":\"left\",\"soft\":true}}");
+        check(soft.guard().soft() && !Misclick.swaps(soft, 10, 1), "A soft guard only tells the server");
+        check(step("{\"kind\":\"command\",\"text\":\"viewauction x\",\"fill\":true}").fill()
+                && !step("{\"kind\":\"command\",\"text\":\"ah\"}").fill(), "Tab fills what the server marks");
+
         Step bare = step("{\"kind\":\"click\",\"slot\":16}");
         check(bare.guard().empty() && !Misclick.wrong(bare, 15, 0), "No guard, nothing refused");
         check(step("{\"kind\":\"click\",\"slot\":3,\"guard\":{\"button\":\"middle\",\"block\":[\"x\"]}}").guard().empty(),

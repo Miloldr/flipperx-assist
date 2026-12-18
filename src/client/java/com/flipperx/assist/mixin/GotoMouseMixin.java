@@ -16,11 +16,25 @@ import net.minecraft.client.input.MouseButtonInfo;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = MouseHandler.class, priority = 100)
 public abstract class GotoMouseMixin {
     private static final int PRESS = 1;
+    private static final int RELEASE = 0;
+
+    @ModifyVariable(method = "onButton", at = @At("HEAD"), argsOnly = true, require = 0)
+    private MouseButtonInfo bzassist$button(MouseButtonInfo info, long window, MouseButtonInfo same, int action) {
+        if (info == null || (action != PRESS && action != RELEASE)) return info;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getWindow() == null || window != mc.getWindow().handle()) return info;
+        MouseHandler self = (MouseHandler) (Object) this;
+        AbstractContainerScreen<?> menu = Compat.screen() instanceof AbstractContainerScreen<?> m ? m : null;
+        int button = Misclick.button(menu, self.getScaledXPos(mc.getWindow()), self.getScaledYPos(mc.getWindow()),
+                info.button(), action == PRESS);
+        return button == info.button() ? info : new MouseButtonInfo(button, info.modifiers());
+    }
 
     @Inject(method = "onButton", at = @At("HEAD"), cancellable = true, require = 0)
     private void bzassist$goto(long window, MouseButtonInfo info, int action, CallbackInfo ci) {

@@ -28,12 +28,38 @@ public final class Misclick {
     private static int shownSlot = -1;
     private static long shownAt;
     private static AbstractContainerScreen<?> shownMenu;
+    private static int swapped = -1;
+    private static Step toldSoft;
 
     private Misclick() {}
 
+    public static int button(AbstractContainerScreen<?> menu, double x, double y, int button, boolean press) {
+        if (!press) {
+            if (button != swapped) return button;
+            swapped = -1;
+            return 1 - button;
+        }
+        if (button == swapped) swapped = -1;
+        if (menu == null || (button != 0 && button != 1) || !menu.getMenu().getCarried().isEmpty()) return button;
+        AssistClient client = AssistClient.get();
+        AssistState state = AssistClient.state();
+        if (client == null || !Location.skyBlock() || !state.running() || !state.current()) return button;
+        Step step = state.step();
+        if (!step.isClick() || step.slot() < 0 || !swaps(step, step.slot(), button)) return button;
+        Slot slot = slotAt(menu, x, y);
+        if (slot == null || slot.index != step.slot()) return button;
+        swapped = button;
+        client.reportMisclick(slot.index, step, button, true, "swap");
+        return 1 - button;
+    }
+
+    public static boolean swaps(Step step, int slot, int button) {
+        return step.guard().swap() && slot == step.slot() && wrong(step, slot, button);
+    }
+
     public static boolean press(AbstractContainerScreen<?> menu, double x, double y, int button) {
         AssistClient client = AssistClient.get();
-        if (client == null || !client.misclickOn() || (button != 0 && button != 1)) return false;
+        if (client == null || !Location.skyBlock() || (button != 0 && button != 1)) return false;
         AssistState state = AssistClient.state();
         if (!state.running() || !state.current()) return false;
         Step step = state.step();
@@ -44,6 +70,14 @@ public final class Misclick {
             lastSlot = -1;
             return false;
         }
+        if (slot.index == step.slot() && (step.guard().swap() || step.guard().soft() || !client.misclickOn())) {
+            if (!step.guard().swap() && !step.reads(toldSoft)) {
+                toldSoft = step;
+                client.reportMisclick(slot.index, step, button, true, "soft");
+            }
+            return false;
+        }
+        if (!client.misclickOn()) return false;
         long now = System.currentTimeMillis();
         if (slot.index == lastSlot && step.reads(lastStep) && now - lastAt <= OVERRIDE_WINDOW_MS) count++;
         else count = 1;
@@ -51,7 +85,7 @@ public final class Misclick {
         lastAt = now;
         lastStep = step;
         boolean pass = count >= OVERRIDE_CLICKS;
-        client.reportMisclick(slot.index, step, button, pass);
+        client.reportMisclick(slot.index, step, button, pass, "block");
         if (pass) {
             lastSlot = -1;
             shownSlot = -1;

@@ -399,7 +399,7 @@ public final class PassiveScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
         double mx = event.x(), my = event.y();
-        if (event.button() != 0 || flexStage > 0) return true;
+        if (Compat.button(event.button()) != 0 || flexStage > 0) return true;
         if (dialog.open()) {
             dialog.click(mx, my);
             return true;

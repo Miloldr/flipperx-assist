@@ -925,7 +925,7 @@ public final class SettingsScreen extends Screen {
         for (Hit hit : hits) {
             if (!hit.contains(mx, my)) continue;
             if (my < viewY1) confirmReset = false;
-            hit.action().accept(event.button() == 1 ? -1 : 1);
+            hit.action().accept(Compat.button(event.button()) == 1 ? -1 : 1);
             if (tab != 3 || !hex.isMouseOver(mx, my)) setFocused(null);
             return true;
         }

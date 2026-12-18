@@ -1,5 +1,6 @@
 package com.flipperx.assist.mixin;
 
+import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.ProfitPops;
 import com.flipperx.assist.port.Port;
@@ -19,7 +20,7 @@ public abstract class ContainerScreenMouseMixin {
     private void bzassist$startDrag(MouseButtonEvent event, boolean doubled,
                                     CallbackInfoReturnable<Boolean> cir) {
         AbstractContainerScreen<?> self = (AbstractContainerScreen<?>) (Object) this;
-        if (event.button() == 0 && AssistHud.mouseClicked(event.x(), event.y(), self.width)) {
+        if (Compat.button(event.button()) == 0 && AssistHud.mouseClicked(event.x(), event.y(), self.width)) {
             cir.setReturnValue(true);
             return;
         }

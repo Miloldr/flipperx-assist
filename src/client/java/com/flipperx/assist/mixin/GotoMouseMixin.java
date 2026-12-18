@@ -31,9 +31,10 @@ public abstract class GotoMouseMixin {
         if (mc.getWindow() == null || window != mc.getWindow().handle()) return info;
         MouseHandler self = (MouseHandler) (Object) this;
         AbstractContainerScreen<?> menu = Compat.screen() instanceof AbstractContainerScreen<?> m ? m : null;
+        int pressed = Compat.button(info.button());
         int button = Misclick.button(menu, self.getScaledXPos(mc.getWindow()), self.getScaledYPos(mc.getWindow()),
-                info.button(), action == PRESS);
-        return button == info.button() ? info : new MouseButtonInfo(button, info.modifiers());
+                pressed, action == PRESS);
+        return button == pressed ? info : new MouseButtonInfo(Compat.rawButton(button), info.modifiers());
     }
 
     @Inject(method = "onButton", at = @At("HEAD"), cancellable = true, require = 0)
@@ -45,16 +46,17 @@ public abstract class GotoMouseMixin {
         AbstractContainerScreen<?> menu = screen instanceof AbstractContainerScreen<?> m ? m
                 : screen instanceof HeldMenu held ? held.menu() : null;
         MouseHandler self = (MouseHandler) (Object) this;
+        int button = Compat.button(info.button());
         double x = self.getScaledXPos(mc.getWindow()), y = self.getScaledYPos(mc.getWindow());
-        if (menu != null && AssistClient.gotoPress(menu, x, y, info.button(), screen == menu ? "mouse" : "held")) {
+        if (menu != null && AssistClient.gotoPress(menu, x, y, button, screen == menu ? "mouse" : "held")) {
             ci.cancel();
             return;
         }
-        if (menu != null && screen == menu && Locks.press(menu, info.button())) {
+        if (menu != null && screen == menu && Locks.press(menu, button)) {
             ci.cancel();
             return;
         }
-        if (menu != null && screen == menu && Misclick.press(menu, x, y, info.button())) {
+        if (menu != null && screen == menu && Misclick.press(menu, x, y, button)) {
             ci.cancel();
             return;
         }

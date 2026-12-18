@@ -1,4 +1,5 @@
 import com.flipperx.assist.AssistState.Step;
+import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.Misclick;
 import com.google.gson.JsonParser;
 
@@ -19,6 +20,12 @@ public class GuardCheck {
         check(Misclick.wrong(sell, 16, 0), "A left click on a right click step is refused");
         check(!Misclick.wrong(sell, 16, 1), "The right click goes through");
         check(!Misclick.wrong(sell, 13, 0), "A slot the server did not name goes through");
+
+        check(Compat.button(0, 0, 1, 2) == 0 && Compat.button(1, 0, 1, 2) == 1 && Compat.button(3, 0, 1, 2) == 3,
+                "Buttons before 26.3");
+        check(Compat.button(1, 1, 3, 2) == 0 && Compat.button(3, 1, 3, 2) == 1 && Compat.button(2, 1, 3, 2) == 2
+                && Compat.button(4, 1, 3, 2) == 3, "Buttons from 26.3");
+        for (int b = 0; b < 5; b++) check(Compat.button(Compat.rawButton(b)) == b, "Button " + b + " there and back");
 
         check(sell.above(0).isEmpty(), "A right click without server text has no label");
         Step timed = step("""

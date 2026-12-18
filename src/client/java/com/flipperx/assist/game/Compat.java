@@ -86,6 +86,22 @@ public final class Compat {
     public static final int KEY_BACKSPACE = key("KEY_BACKSPACE");
     public static final int KEY_DELETE = key("KEY_DELETE");
 
+    private static final int LEFT = key("MOUSE_BUTTON_LEFT");
+    private static final int RIGHT = key("MOUSE_BUTTON_RIGHT");
+    private static final int MIDDLE = key("MOUSE_BUTTON_MIDDLE");
+
+    public static int button(int raw) {
+        return button(raw, LEFT, RIGHT, MIDDLE);
+    }
+
+    public static int rawButton(int button) {
+        return button == 0 ? LEFT : button == 1 ? RIGHT : button == 2 ? MIDDLE : button + LEFT;
+    }
+
+    public static int button(int raw, int left, int right, int middle) {
+        return raw == left ? 0 : raw == right ? 1 : raw == middle ? 2 : raw - left;
+    }
+
     private static final int[] MODIFIER_KEYS = java.util.stream.Stream.of(
                     "KEY_LSHIFT", "KEY_RSHIFT", "KEY_LCONTROL", "KEY_RCONTROL", "KEY_LALT", "KEY_RALT",
                     "KEY_LSUPER", "KEY_RSUPER", "KEY_LGUI", "KEY_RGUI")

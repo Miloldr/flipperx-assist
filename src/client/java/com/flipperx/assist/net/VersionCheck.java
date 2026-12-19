@@ -57,6 +57,12 @@ public final class VersionCheck {
                     .append("&tried=").append(URLEncoder.encode(failedVersion, StandardCharsets.UTF_8))
                     .append("&where=").append(where);
         }
+        String old = Updater.oldVersion();
+        if (old != null && where != null) {
+            query.append("&old_left=").append(URLEncoder.encode(old, StandardCharsets.UTF_8))
+                    .append("&old_why=").append(URLEncoder.encode(String.valueOf(Updater.oldWhy()), StandardCharsets.UTF_8));
+            if (failure == null || failedVersion == null) query.append("&where=").append(where);
+        }
         if (!query.isEmpty()) query.setCharAt(0, '?');
         HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT + query))
                 .timeout(Duration.ofSeconds(15))

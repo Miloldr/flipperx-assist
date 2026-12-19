@@ -218,6 +218,8 @@ public class AssistClient implements ClientModInitializer {
     private static final long REMINDER_EVERY_MS = 20 * 60_000;
     private long nextReminderAt;
     private static final long VERSION_CHECK_DELAY_MS = 10_000;
+    private static final long PRUNE_EVERY_MS = 60_000;
+    private long pruneAt;
     private static final long VERSION_CHECK_EVERY_MS = 6 * 60 * 60_000;
     private static final long VERSION_RETRY_MIN_MS = 60_000;
     private static final long VERSION_RETRY_MAX_MS = 30 * 60_000;
@@ -488,6 +490,10 @@ public class AssistClient implements ClientModInitializer {
                 versionCheckAt = Math.min(versionCheckAt, now);
             }
         }
+        if (now >= pruneAt) {
+            pruneAt = now + PRUNE_EVERY_MS;
+            Updater.pruneAgain();
+        }
         if (versionChecking || now < versionCheckAt) return;
         versionChecking = true;
         noteVersion();
@@ -628,6 +634,7 @@ public class AssistClient implements ClientModInitializer {
     }
 
     private synchronized void installOnExit() {
+        Updater.pruneAgain();
         String version = Updater.pendingVersion();
         if (version == null || version.equals(installTried)) return;
         installTried = version;
@@ -1673,6 +1680,7 @@ public class AssistClient implements ClientModInitializer {
             case "order_marks" -> STATE.marks(msg.has("marks") && msg.get("marks").isJsonArray()
                     ? msg.getAsJsonArray("marks") : null);
             case "orders_total" -> STATE.ordersTotal(msg);
+            case "menu_labels" -> STATE.menuLabels(msg);
             case "locks" -> Locks.receive(msg);
             case "ah_items" -> STATE.ahItems(msg.has("names") && msg.get("names").isJsonArray()
                     ? msg.getAsJsonArray("names") : null);

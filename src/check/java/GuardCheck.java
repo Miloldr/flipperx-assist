@@ -55,6 +55,18 @@ public class GuardCheck {
         check(step("{\"kind\":\"command\",\"text\":\"viewauction x\",\"fill\":true}").fill()
                 && !step("{\"kind\":\"command\",\"text\":\"ah\"}").fill(), "Tab fills what the server marks");
 
+        Step craft = step("{\"kind\":\"click\",\"slot\":32,\"guard\":{\"clicks\":2,\"id\":\"a\"}}");
+        check(!Misclick.extra(craft, 32, 1000) && !Misclick.extra(craft, 32, 1100), "The clicks asked for go through");
+        check(Misclick.extra(craft, 32, 1200) && Misclick.extra(craft, 32, 1300), "One more is refused, however often");
+        check(!Misclick.extra(craft, 13, 1300), "Another slot is not counted");
+        check(!Misclick.extra(craft, 32, 4200) && Misclick.extra(craft, 32, 4300), "Let through later, once");
+        Step next = step("{\"kind\":\"click\",\"slot\":32,\"guard\":{\"clicks\":1,\"id\":\"b\"}}");
+        check(!Misclick.extra(next, 32, 4400) && Misclick.extra(next, 32, 4500), "A new craft has its own count");
+        Step after = step("{\"kind\":\"close\",\"guard\":{\"block\":[32],\"ms\":2000}}");
+        long now = System.currentTimeMillis();
+        check(Misclick.extra(after, 32, now) && !Misclick.extra(after, 32, now + 5000), "Held for a moment after");
+        check(!Misclick.extra(after, 31, now), "Close still works");
+
         Step bare = step("{\"kind\":\"click\",\"slot\":16}");
         check(bare.guard().empty() && !Misclick.wrong(bare, 15, 0), "No guard, nothing refused");
         check(step("{\"kind\":\"click\",\"slot\":3,\"guard\":{\"button\":\"middle\",\"block\":[\"x\"]}}").guard().empty(),

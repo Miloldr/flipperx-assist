@@ -24,8 +24,9 @@ public final class AssistState {
         }
     }
 
-    public record Guard(java.util.Set<Integer> block, String button, boolean swap, boolean soft) {
-        public static final Guard NONE = new Guard(java.util.Set.of(), null, false, false);
+    public record Guard(java.util.Set<Integer> block, String button, boolean swap, boolean soft,
+                        int clicks, String id, long heldUntil) {
+        public static final Guard NONE = new Guard(java.util.Set.of(), null, false, false, 0, "", 0);
 
         static Guard from(com.google.gson.JsonElement e) {
             if (e == null || !e.isJsonObject()) return NONE;
@@ -38,8 +39,11 @@ public final class AssistState {
             }
             String button = o.has("button") && o.get("button").isJsonPrimitive() ? o.get("button").getAsString() : null;
             if (!"left".equals(button) && !"right".equals(button)) button = null;
-            if (block.isEmpty() && button == null) return NONE;
-            return new Guard(java.util.Set.copyOf(block), button, flag(o, "swap"), flag(o, "soft"));
+            int clicks = Math.max(0, number(o, "clicks", 0));
+            if (block.isEmpty() && button == null && clicks == 0) return NONE;
+            int ms = Math.min(10_000, number(o, "ms", 0));
+            return new Guard(java.util.Set.copyOf(block), button, flag(o, "swap"), flag(o, "soft"),
+                    clicks, text(o, "id"), ms > 0 ? System.currentTimeMillis() + ms : 0);
         }
 
         private static boolean flag(JsonObject o, String key) {
@@ -48,7 +52,7 @@ public final class AssistState {
         }
 
         public boolean empty() {
-            return block.isEmpty() && button == null;
+            return block.isEmpty() && button == null && clicks == 0;
         }
     }
 
@@ -203,8 +207,19 @@ public final class AssistState {
     }
     public record Mark(int slot, String name, int background, String lore, int loreColor) {}
     private volatile java.util.List<Mark> marks = java.util.List.of();
-    public record OrdersTotal(String title, String text, int color, java.util.List<net.minecraft.network.chat.Component> lines) {}
-    private volatile OrdersTotal ordersTotal = null;
+    private static final int MAX_LABELS = 16;
+    private static final int MAX_LABEL_LINES = 60;
+
+    public record MenuLabel(String title, int viewId, String text, int color,
+                            java.util.List<net.minecraft.network.chat.Component> lines,
+                            String place, int dx, int dy, boolean shadow) {
+        public boolean on(String menuTitle, int view) {
+            if (title == null && viewId == 0) return false;
+            return (title == null || title.equals(menuTitle)) && (viewId == 0 || viewId == view);
+        }
+    }
+
+    private volatile java.util.List<MenuLabel> menuLabels = java.util.List.of();
     private volatile java.util.List<Row> rows = java.util.List.of();
     private volatile String cookieWarning = null;
     private volatile String notice = null;
@@ -263,7 +278,7 @@ public final class AssistState {
         linked = false;
         running = false;
         marks = java.util.List.of();
-        ordersTotal = null;
+        menuLabels = java.util.List.of();
         set(Step.NONE);
         status("Connection lost. Reconnecting...");
     }
@@ -319,31 +334,49 @@ public final class AssistState {
         marks = java.util.List.copyOf(out);
     }
 
-    public void ordersTotal(JsonObject msg) {
-        String value = text(msg, "text");
-        if (value.isEmpty()) {
-            ordersTotal = null;
-            return;
+    public void menuLabels(JsonObject msg) {
+        java.util.List<MenuLabel> out = new java.util.ArrayList<>();
+        if (msg.has("labels") && msg.get("labels").isJsonArray()) for (var e : msg.getAsJsonArray("labels")) {
+            if (out.size() >= MAX_LABELS) break;
+            if (!e.isJsonObject()) continue;
+            MenuLabel label = menuLabel(e.getAsJsonObject());
+            if (label != null) out.add(label);
         }
+        menuLabels = java.util.List.copyOf(out);
+    }
+
+    public void ordersTotal(JsonObject msg) {
+        MenuLabel label = menuLabel(msg);
+        menuLabels = label == null ? java.util.List.of() : java.util.List.of(label);
+    }
+
+    private static MenuLabel menuLabel(JsonObject o) {
+        String value = text(o, "text");
+        if (value.isEmpty()) return null;
         java.util.List<net.minecraft.network.chat.Component> lines = new java.util.ArrayList<>();
-        if (msg.has("lines") && msg.get("lines").isJsonArray()) for (var row : msg.getAsJsonArray("lines")) {
-            if (!row.isJsonArray()) continue;
+        if (o.has("lines") && o.get("lines").isJsonArray()) for (var row : o.getAsJsonArray("lines")) {
+            if (!row.isJsonArray() || lines.size() >= MAX_LABEL_LINES) continue;
             var line = net.minecraft.network.chat.Component.empty();
             for (var e : row.getAsJsonArray()) {
                 if (!e.isJsonObject()) continue;
                 JsonObject part = e.getAsJsonObject();
                 line.append(net.minecraft.network.chat.Component.literal(text(part, "text"))
-                        .withColor(part.has("color") ? part.get("color").getAsInt() : 0xFFFFFF));
+                        .withColor(number(part, "color", 0xFFFFFF)));
             }
             lines.add(line);
         }
-        ordersTotal = new OrdersTotal(text(msg, "title"), value,
-                0xFF000000 | (msg.has("color") ? msg.get("color").getAsInt() : 0x404040), java.util.List.copyOf(lines));
+        return new MenuLabel(o.has("title") && !o.get("title").isJsonNull() ? text(o, "title") : null,
+                number(o, "view_id", 0), value, 0xFF000000 | number(o, "color", 0x404040), java.util.List.copyOf(lines),
+                text(o, "place"), number(o, "dx", 0), number(o, "dy", 0),
+                o.has("shadow") && !o.get("shadow").isJsonNull() && o.get("shadow").getAsBoolean());
     }
 
-    public OrdersTotal ordersTotal(String title) {
-        OrdersTotal total = ordersTotal;
-        return linked && total != null && total.title().equals(title) ? total : null;
+    private static int number(JsonObject o, String key, int fallback) {
+        return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsInt() : fallback;
+    }
+
+    public java.util.List<MenuLabel> menuLabels() {
+        return linked ? menuLabels : java.util.List.of();
     }
 
     public Mark mark(int slot, String rawName) {

@@ -143,6 +143,17 @@ public class UpdateCheck {
                         "Pruning removed the wrong jars: " + left);
             }
 
+            Path leftBehind = dir.resolve("bazaar-assist-0.1.16.jar");
+            Files.write(leftBehind, jar("bzassist", "0.1.16"));
+            var open = Files.getPosixFilePermissions(dir);
+            Files.setPosixFilePermissions(dir, java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x"));
+            Updater.pruneOlder(nextTarget, "0.1.17");
+            check(Files.exists(leftBehind) && "0.1.16".equals(Updater.oldVersion()) && Updater.oldWhy() != null,
+                    "A jar that could not be deleted was not noted");
+            Files.setPosixFilePermissions(dir, open);
+            Updater.pruneAgain();
+            check(!Files.exists(leftBehind), "The jar left behind was not deleted later");
+
             byte[] served = jar("bzassist", "0.1.19");
             List<String> agents = Collections.synchronizedList(new ArrayList<>());
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

@@ -1,6 +1,6 @@
 package com.flipperx.assist.mixin.legacy;
 
-import com.flipperx.assist.hud.OrdersTotalLabel;
+import com.flipperx.assist.hud.MenuLabels;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -18,6 +18,6 @@ public abstract class OrdersTotalMixin {
 
     @Inject(method = "extractLabels", at = @At("TAIL"))
     private void bzassist$ordersTotal(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
-        OrdersTotalLabel.draw((AbstractContainerScreen<?>) (Object) this, graphics, mouseX, mouseY, titleLabelX, titleLabelY);
+        MenuLabels.draw((AbstractContainerScreen<?>) (Object) this, graphics, mouseX, mouseY, titleLabelX, titleLabelY);
     }
 }

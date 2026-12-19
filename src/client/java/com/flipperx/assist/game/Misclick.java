@@ -30,6 +30,10 @@ public final class Misclick {
     private static AbstractContainerScreen<?> shownMenu;
     private static int swapped = -1;
     private static Step toldSoft;
+    private static final long EXTRA_HOLD_MS = 3000;
+    private static String budgetId = "";
+    private static int used;
+    private static long usedAt;
 
     private Misclick() {}
 
@@ -61,11 +65,20 @@ public final class Misclick {
         AssistClient client = AssistClient.get();
         if (client == null || !Location.skyBlock() || (button != 0 && button != 1)) return false;
         AssistState state = AssistClient.state();
-        if (!state.running() || !state.current()) return false;
+        if (!state.running()) return false;
         Step step = state.step();
-        if (!step.isClick() || step.slot() < 0 || step.guard().empty()) return false;
+        if (step.guard().empty() || (step.isClick() && !state.current())) return false;
         Slot slot = slotAt(menu, x, y);
         if (slot == null) return false;
+        if (client.misclickOn() && extra(step, slot.index, System.currentTimeMillis())) {
+            client.reportMisclick(slot.index, step, button, false, "extra");
+            lastStep = step;
+            shownSlot = slot.index;
+            shownAt = System.currentTimeMillis();
+            shownMenu = menu;
+            return true;
+        }
+        if (!step.isClick() || step.slot() < 0) return false;
         if (!wrong(step, slot.index, button) || (slot.index != step.slot() && sameStack(menu, step.slot(), slot))) {
             lastSlot = -1;
             return false;
@@ -95,6 +108,20 @@ public final class Misclick {
         shownAt = now;
         shownMenu = menu;
         return true;
+    }
+
+    public static boolean extra(Step step, int slot, long now) {
+        AssistState.Guard guard = step.guard();
+        if (!step.isClick()) return guard.block().contains(slot) && now < guard.heldUntil();
+        if (guard.clicks() == 0 || slot != step.slot()) return false;
+        if (!guard.id().equals(budgetId)) {
+            budgetId = guard.id();
+            used = 0;
+        }
+        if (used >= guard.clicks() && now - usedAt < EXTRA_HOLD_MS) return true;
+        used = Math.min(used + 1, guard.clicks());
+        usedAt = now;
+        return false;
     }
 
     public static List<Slot> targets(AbstractContainerScreen<?> menu, int index) {

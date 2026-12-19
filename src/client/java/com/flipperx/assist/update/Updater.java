@@ -53,6 +53,9 @@ public final class Updater {
     private static volatile String failure;
     private static volatile String failedVersion;
     private static final AtomicBoolean installing = new AtomicBoolean();
+    private static volatile List<Path> leftovers = List.of();
+    private static volatile String oldVersion;
+    private static volatile String oldWhy;
 
     public static final class UpdateException extends RuntimeException {
         public UpdateException(String message) {
@@ -268,11 +271,42 @@ public final class Updater {
     }
 
     public static void pruneOlder(Path running, String current) {
+        List<Path> left = new ArrayList<>();
         for (Path p : list(running.getParent(), "{bazaar-assist,bzassist}*.jar")) {
             if (p.equals(running)) continue;
             String version = versionOf(p);
-            if (version != null && VersionCheck.compare(version, current) < 0) delete(p);
+            if (version == null || VersionCheck.compare(version, current) >= 0) continue;
+            if (!remove(p, version)) left.add(p);
         }
+        leftovers = List.copyOf(left);
+    }
+
+    public static synchronized void pruneAgain() {
+        if (leftovers.isEmpty()) return;
+        List<Path> left = new ArrayList<>();
+        for (Path p : leftovers) {
+            if (!remove(p, oldVersion)) left.add(p);
+        }
+        leftovers = List.copyOf(left);
+    }
+
+    private static boolean remove(Path p, String version) {
+        try {
+            Files.deleteIfExists(p);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            oldVersion = version;
+            oldWhy = e.getClass().getSimpleName();
+            return false;
+        }
+    }
+
+    public static String oldVersion() {
+        return oldVersion;
+    }
+
+    public static String oldWhy() {
+        return oldWhy;
     }
 
     public static String reason(Throwable t) {

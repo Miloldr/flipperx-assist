@@ -64,7 +64,7 @@ public final class SettingsScreen extends Screen {
             0x3D8BE8, 0xE8A33D, 0xFFFFFF, 0xFFE14D, 0x7DDF3C, 0x3FC8FF, 0xE64CFF, 0xFF4A4A};
     private static final int CLASH = 0xFF5A5A;
     private static final String[][] KEYS = {
-            {"start", "Start flipping"}, {"stop", "Stop flipping"}, {"passive", "Passive check-in"},
+            {"start", "Start flipping"}, {"stop", "Stop flipping"}, {"passive", "Passive check in"},
             {"command", "Command shortcut"}, {"unlock", "Override lock"}};
     private static final int KEYS_H = 5 + LINE + 5 + ROW * KEYS.length + 4 + 1;
 

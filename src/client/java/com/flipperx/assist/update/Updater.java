@@ -54,6 +54,7 @@ public final class Updater {
     private static volatile String failedVersion;
     private static final AtomicBoolean installing = new AtomicBoolean();
     private static volatile List<Path> leftovers = List.of();
+    private static volatile String lateVersion;
     private static volatile String oldVersion;
     private static volatile String oldWhy;
 
@@ -84,8 +85,15 @@ public final class Updater {
             pruneOlder(installed, current);
             Path found = newestPending(installed.getParent(), current);
             if (found != null) {
-                pending = found;
-                pendingVersion = versionOf(found);
+                String version = versionOf(found);
+                if (failed != null && failed[0].equals("not_run") && moveIn(found)) {
+                    failure = null;
+                    failedVersion = null;
+                    lateVersion = version;
+                } else {
+                    pending = found;
+                    pendingVersion = version;
+                }
             }
         } catch (RuntimeException e) {
             installed = null;
@@ -252,6 +260,19 @@ public final class Updater {
             verify(body, release.sha256(), release.version());
             stage(dir, release.version(), body);
         });
+    }
+
+    public static boolean moveIn(Path staged) {
+        try {
+            Files.move(staged, targetFor(staged), StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    public static String lateVersion() {
+        return lateVersion;
     }
 
     public static void install() {

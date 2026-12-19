@@ -213,7 +213,12 @@ public class UpdateCheck {
                     "A pending file the close tried to install was not reported");
             check(Arrays.equals(Updater.failure(running, "0.1.20", null, null), new String[]{"not_run", "0.1.21"}),
                     "A pending file no close got to was not reported");
-            Files.delete(mods.resolve("bazaar-assist-0.1.21.jar.pending"));
+            check(Updater.moveIn(mods.resolve("bazaar-assist-0.1.21.jar.pending")), "The pending jar did not move in");
+            check(Files.exists(running) && Files.exists(mods.resolve("bazaar-assist-0.1.21.jar"))
+                    && !Files.exists(mods.resolve("bazaar-assist-0.1.21.jar.pending")), "Moving in left the wrong files");
+            check(Updater.failure(running, "0.1.20", null, null) == null, "A jar moved in still read as a failure");
+            check(!Updater.moveIn(mods.resolve("bazaar-assist-0.1.21.jar.pending")), "A missing pending jar moved in");
+            Files.delete(mods.resolve("bazaar-assist-0.1.21.jar"));
 
             check(Arrays.equals(Updater.failure(running, "0.1.20", "0.1.21", mods), new String[]{"lost", "0.1.21"}),
                     "An installed jar that vanished was not reported");

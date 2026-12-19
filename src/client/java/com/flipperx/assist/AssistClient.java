@@ -363,6 +363,11 @@ public class AssistClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 
         Updater.init(config.updateTried, config.updateDir);
+        if (Updater.lateVersion() != null) {
+            config.updateTried = Updater.lateVersion();
+            config.updateDir = Updater.installedDir();
+            config.save();
+        }
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> installOnExit());
         Runtime.getRuntime().addShutdownHook(new Thread(this::installOnExit, "bzassist-update"));
     }
@@ -570,6 +575,8 @@ public class AssistClient implements ClientModInitializer {
             chat(Component.literal("FlipperX failed to update automatically, ")
                     .append(Chat.link("[download]", VersionCheck.PAGE))
                     .append(" and replace the old mod manually."));
+        } else if (Updater.lateVersion() != null) {
+            chat("Version " + Updater.lateVersion() + " is installed and runs the next time you start Minecraft.");
         } else if (config.lastVersion != null && VersionCheck.compare(now, config.lastVersion) > 0) {
             chat("Updated to " + now + ".");
         }
@@ -583,6 +590,7 @@ public class AssistClient implements ClientModInitializer {
         if (release.version().equals(announcedVersion)) return;
         announcedVersion = release.version();
         if (release.version().equals(Updater.pendingVersion())) return;
+        if (release.version().equals(Updater.lateVersion())) return;
         if (Updater.failure() != null) return;
         MutableComponent line = Component.literal("Version " + release.version() + " is out, you have "
                 + VersionCheck.current() + ". ");
@@ -611,6 +619,11 @@ public class AssistClient implements ClientModInitializer {
             if (VersionCheck.compare(release.version(), current) <= 0) {
                 updating.set(false);
                 chat("You have the latest version, " + current + ".");
+                return;
+            }
+            if (release.version().equals(Updater.lateVersion())) {
+                updating.set(false);
+                chat(release.version() + " is already installed. Restart Minecraft to use it.");
                 return;
             }
             if (release.version().equals(Updater.pendingVersion())) {

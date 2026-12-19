@@ -185,6 +185,8 @@ public final class AssistState {
     private volatile Step previous = Step.NONE;
     private volatile long stepSince = 0;
     private volatile boolean current;
+    private volatile boolean awaitingStep;
+    private volatile long dimSince;
     private volatile boolean running = false;
     private volatile com.google.gson.JsonArray serverSettings = new com.google.gson.JsonArray();
     private volatile int serverSettingsVersion = 0;
@@ -254,14 +256,38 @@ public final class AssistState {
         }
         step = next;
         current = next != Step.NONE;
+        awaitingStep = false;
+        dimSince = 0;
     }
 
     public boolean current() { return current; }
-    public void current(boolean value) { current = value; }
+    public void current(boolean value) {
+        current = value;
+        if (value && !awaitingStep) dimSince = 0;
+        else if (!value) beginDim();
+    }
+
+    // A clicked slot can still match the old menu. Retire its visual cue immediately
+    // without disabling the input guards while waiting for the next instruction.
+    public void targetClicked() {
+        if (!step.isClick() || step.guard().clicks() > 1 || step.cooling(System.currentTimeMillis())) return;
+        awaitingStep = true;
+        beginDim();
+    }
+
+    private void beginDim() {
+        if (dimSince == 0 && step.isPlayers()) dimSince = System.currentTimeMillis();
+    }
+
+    public boolean showTarget() { return current && !awaitingStep; }
+    public long dimSince() { return dimSince; }
 
     public void receiveStep(Step incoming, boolean pending) {
         if (!pending || step == Step.NONE) set(incoming);
-        if (pending) current = false;
+        if (pending) {
+            awaitingStep = true;
+            current(false);
+        }
     }
 
     public boolean running() { return running; }

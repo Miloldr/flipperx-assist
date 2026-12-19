@@ -48,6 +48,8 @@ public final class AssistHud {
     private static final int TRACK = 0x2A2A2A;
     private static final int LIGHT = mix(TRACK, AMBER, 0.42f);
 
+    private static final float STEP_FADE_MS = 100f;
+    private static final float STEP_DIM = 0.4f;
     private static final float NOTICE_FADE_MS = 400f;
     private static final float GOAL_TAU_MS = 220f;
     private static final float COUNT_MS = 650f;
@@ -75,6 +77,12 @@ public final class AssistHud {
     private static long deltaAt;
 
     private record Line(FormattedCharSequence text, int color) {}
+
+    static float stepAlpha(long since, long now) {
+        if (since == 0) return 1f;
+        float remaining = 1f - Math.clamp((now - since) / STEP_FADE_MS, 0f, 1f);
+        return STEP_DIM + (1f - STEP_DIM) * remaining * remaining;
+    }
 
     public static void render(GuiGraphicsExtractor g, AssistState state) {
         Minecraft mc = Minecraft.getInstance();
@@ -116,17 +124,18 @@ public final class AssistHud {
         int inner = width - PAD * 2;
         Step step = state.step();
 
-        boolean stale = running && !state.current() && step.isPlayers();
-        boolean show = running && !stale;
-        String title = show ? headline(step) : running ? "" : "Bazaar Assist";
-        String detail = show ? detail(step) : null;
-        String hint = show ? step.hint() : running ? "" : state.status();
-        boolean iconSpace = show && step.itemId() != null;
+        // Keep the same line wrapping and icon space until the next real step.
+        long dimSince = running ? state.dimSince() : 0;
+        float stepAlpha = stepAlpha(dimSince, now);
+        String title = running ? headline(step) : "Bazaar Assist";
+        String detail = running ? detail(step) : null;
+        String hint = running ? step.hint() : state.status();
+        boolean iconSpace = running && step.itemId() != null;
         boolean compact = !cfg.fullHud && running;
         List<Line> titles = new ArrayList<>();
         int titleWidth = inner - (iconSpace ? 20 : 0);
-        String wait = show ? step.countdown(now) : "";
-        if (!wait.isEmpty() || (show && !step.cue().button().isBlank())) {
+        String wait = running ? step.countdown(dimSince == 0 ? now : dimSince) : "";
+        if (!wait.isEmpty() || (running && !step.cue().button().isBlank())) {
             addLines(titles, wait.isEmpty() ? step.cue().button() : wait, titleWidth,
                     !wait.isEmpty() ? AMBER : "right".equals(step.click()) ? mix(titleColor(step, cfg), 0xFFFFFF, .35f) : 0x81BFFF);
             addLines(titles, step.cue().action().isBlank() ? title : step.cue().action(), titleWidth, TEXT);
@@ -134,8 +143,8 @@ public final class AssistHud {
             addLines(titles, title, titleWidth, running ? titleColor(step, cfg) : AMBER);
         }
         List<Line> lines = new ArrayList<>();
-        addLines(lines, show && !step.cue().detail().isBlank() ? step.cue().detail() : detail, inner, TEXT);
-        if (show && !step.cue().blocked().isBlank() && Misclick.blocked(step)) {
+        addLines(lines, running && !step.cue().detail().isBlank() ? step.cue().detail() : detail, inner, TEXT);
+        if (running && state.showTarget() && !step.cue().blocked().isBlank() && Misclick.blocked(step)) {
             addLines(lines, step.cue().blocked(), inner, 0xFF9284);
         } else {
             addLines(lines, hint, inner, DIM);
@@ -185,7 +194,9 @@ public final class AssistHud {
         int spilled = moneySpill.size() + runLines + finishSpill.size() + limitSpill.size() + goalSpill.size();
         for (List<FormattedCharSequence> r : rowSpills) spilled += r.size();
 
-        int titleHeight = Math.max(iconSpace ? 16 : LINE, titles.size() * LINE) + 4;
+        // A right click or countdown adds a line. Keep the item and figures aligned
+        // when the next item action fits on a single line.
+        int titleHeight = Math.max(iconSpace ? 2 : 1, titles.size()) * LINE + 4;
         int footHeight = (money ? LINE : 0) + rows.size() * LINE + (finish != null ? LINE + GOAL_BAR : 0)
                 + (limit != null ? LINE + LIMIT_BAR : 0) + (goal != null ? LINE + GOAL_BAR : 0)
                 + Math.max(0, bars - 1) * ROW_GAP + spilled * LINE;
@@ -211,18 +222,22 @@ public final class AssistHud {
 
         g.enableScissor(x, y, x + width, y + height);
         if (iconSpace) {
-            ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), x + PAD, y + PAD, argb(0xFFFFFF, 1f));
+            int ix = x + PAD, iy = y + PAD;
+            // Native item models don't accept an alpha tint. Blend both icon types into the panel.
+            if (ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), ix, iy, 0xFFFFFFFF) && stepAlpha < 1f) {
+                g.fill(ix, iy, ix + 16, iy + 16, argb(BG, 1f - stepAlpha));
+            }
         }
         int textX = x + PAD + (iconSpace ? 20 : 0);
-        int cursor = y + PAD;
+        int cursor = y + PAD + (iconSpace && titles.size() == 1 ? 4 : 0);
         for (Line line : titles) {
-            g.text(mc.font, line.text(), textX, cursor, argb(line.color(), 1f), false);
+            g.text(mc.font, line.text(), textX, cursor, argb(line.color(), stepAlpha), false);
             cursor += LINE;
         }
         cursor = y + PAD + titleHeight;
         for (int i = 0; i < lines.size(); i++) {
             Line line = lines.get(i);
-            float alpha = 1f;
+            float alpha = i < noticeStart ? stepAlpha : 1f;
             if (i >= noticeStart && i < noticeEnd) alpha *= noticeAlpha(state, now);
             g.text(mc.font, line.text(), x + PAD, cursor, argb(line.color(), alpha), false);
             cursor += LINE;
@@ -529,7 +544,7 @@ public final class AssistHud {
     }
 
     public static boolean showingDeposits(AssistState state) {
-        return state.running() && state.current() && !state.step().depositSlots().isEmpty() && Location.skyBlock();
+        return state.running() && state.showTarget() && !state.step().depositSlots().isEmpty() && Location.skyBlock();
     }
 
     public static void renderDepositHotbar(GuiGraphicsExtractor g, AssistState state) {

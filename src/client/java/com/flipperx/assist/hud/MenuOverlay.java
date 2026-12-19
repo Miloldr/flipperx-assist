@@ -36,7 +36,7 @@ public final class MenuOverlay {
         boolean drawn = false;
         AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) self;
         int left = acc.bzassist$getLeftPos(), top = acc.bzassist$getTopPos();
-        if (Location.skyBlock() && state.running() && state.current() && step.isClick() && step.slot() >= 0) {
+        if (Location.skyBlock() && state.running() && state.showTarget() && step.isClick() && step.slot() >= 0) {
             List<Slot> targets = Misclick.targets(self, step.slot());
             if (!targets.isEmpty()) {
                 Slot own = targets.stream().filter(s -> s.index == step.slot()).findFirst().orElse(targets.get(0));
@@ -59,7 +59,7 @@ public final class MenuOverlay {
                 drawn = true;
             }
         }
-        if (Location.skyBlock() && state.running() && state.current() && !step.ghosts().isEmpty()) {
+        if (Location.skyBlock() && state.running() && state.showTarget() && !step.ghosts().isEmpty()) {
             try {
                 GhostGrid.draw(graphics, self, step);
             } catch (Throwable ignored) {
@@ -70,7 +70,7 @@ public final class MenuOverlay {
         } catch (Throwable ignored) {
         }
         if (!drawn) AssistHud.clearHighlight();
-        if (Location.skyBlock()) Misclick.render(graphics, self, step);
+        if (Location.skyBlock()) Misclick.render(graphics, self, state.showTarget() ? step : Step.NONE);
         if (self instanceof InventoryScreen && AssistHud.showingDeposits(state)) {
             List<int[]> marked = new ArrayList<>();
             for (Slot slot : self.getMenu().slots) {

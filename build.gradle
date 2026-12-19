@@ -114,6 +114,13 @@ tasks.register('guardCheck', JavaExec) {
 }
 tasks.named('check') { dependsOn 'guardCheck' }
 
+tasks.register('hudCheck', JavaExec) {
+    dependsOn checkClasses
+    classpath = sourceSets.check.runtimeClasspath
+    mainClass = 'com.flipperx.assist.hud.HudCheck'
+}
+tasks.named('check') { dependsOn 'hudCheck' }
+
 tasks.register('updateCheck', JavaExec) {
     dependsOn checkClasses
     classpath = sourceSets.check.runtimeClasspath

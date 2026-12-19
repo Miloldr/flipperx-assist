@@ -1,0 +1,56 @@
+package com.flipperx.assist.hud;
+
+import com.flipperx.assist.AssistState;
+import com.flipperx.assist.AssistState.Step;
+import com.google.gson.JsonParser;
+
+public class HudCheck {
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static Step step(String json) {
+        return Step.from(JsonParser.parseString(json).getAsJsonObject());
+    }
+
+    public static void main(String[] args) {
+        AssistState state = new AssistState();
+        Step order = step("""
+                {"kind":"click","slot":16,"click":"right","label":"Right click Create Sell Offer",
+                 "cue":{"button":"Right click","action":"Create Sell Offer","detail":"2 of 7 Umber Plates"}}
+                """);
+        Step loading = step("""
+                {"kind":"wait","label":"Loading amounts"}
+                """);
+        state.running(true);
+        state.receiveStep(order, false);
+        state.targetClicked();
+        long start = state.dimSince();
+        check(start > 0 && !state.showTarget() && state.current(), "Hide the target but retain input guards");
+        check(AssistHud.stepAlpha(start, start) == 1f, "Start at full opacity");
+        float halfway = AssistHud.stepAlpha(start, start + 50);
+        check(halfway < 1f && halfway > 0.4f, "Fade over multiple frames");
+        check(AssistHud.stepAlpha(start, start + 100) == 0.4f, "Reach 40% after 100ms");
+        state.receiveStep(loading, true);
+        state.current(true); // The old slot is still present in the menu.
+        check(!state.showTarget() && state.dimSince() == start, "A pending reply cannot relight the old slot");
+        check(state.step() == order && AssistHud.stepAlpha(start, start + 5000) == 0.4f,
+                "Keep the original instruction through long waits");
+        state.receiveStep(order, false);
+        check(state.showTarget() && AssistHud.stepAlpha(state.dimSince(), start + 5010) == 1f,
+                "Even an identical instruction returns at full opacity");
+        state.current(false);
+        check(!state.showTarget() && state.dimSince() != 0, "A changed menu dims the step without a click");
+        state.receiveStep(loading, false);
+        check(state.dimSince() == 0 && state.step() == loading, "Display a real wait immediately");
+        state.receiveStep(step("""
+                {"kind":"click","slot":32,"guard":{"clicks":2,"id":"craft"}}
+                """), false);
+        state.targetClicked();
+        check(state.showTarget(), "Keep the target for repeated clicks");
+        state.receiveStep(order, false);
+        state.targetClicked();
+        state.disconnected();
+        check(state.dimSince() == 0 && !state.showTarget(), "Disconnect clears the transition");
+    }
+}

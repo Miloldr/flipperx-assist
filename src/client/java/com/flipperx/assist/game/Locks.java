@@ -79,8 +79,14 @@ public final class Locks {
     }
 
     private static boolean tradeMenu(AbstractContainerScreen<?> menu) {
-        String t = GameUtil.strip(menu.getTitle().getString()).trim().toLowerCase(Locale.ROOT);
-        return t.contains("bazaar") || t.contains("auction") || t.contains("at what price") || t.contains("how many");
+        return tradeTitle(GameUtil.strip(menu.getTitle().getString()));
+    }
+
+    public static boolean tradeTitle(String title) {
+        String t = title.trim().toLowerCase(Locale.ROOT);
+        return t.contains("bazaar") || t.contains("auction") || t.contains("\u279c") || t.equals("order options")
+                || t.contains("at what price") || t.contains("how many") || t.contains("how much do you want to pay")
+                || t.startsWith("confirm") && (t.contains("instant") || t.contains("buy order") || t.contains("sell offer"));
     }
 
     public static String keyOf(AbstractContainerScreen<?> menu, Slot slot) {

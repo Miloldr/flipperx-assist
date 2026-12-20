@@ -1,5 +1,6 @@
 import com.flipperx.assist.AssistState.Step;
 import com.flipperx.assist.game.Compat;
+import com.flipperx.assist.game.Locks;
 import com.flipperx.assist.game.Misclick;
 import com.google.gson.JsonParser;
 
@@ -72,6 +73,17 @@ public class GuardCheck {
         check(step("{\"kind\":\"click\",\"slot\":3,\"guard\":{\"button\":\"middle\",\"block\":[\"x\"]}}").guard().empty(),
                 "Anything unknown in a guard is dropped");
         check(!Misclick.wrong(step("{\"kind\":\"wait\",\"guard\":{\"block\":[1]}}"), 1, 0), "Only click steps");
+
+        for (String title : new String[]{"Co-op Bazaar Orders", "Bazaar \u279c Oddities", "Order options",
+                "Gold \u279c Enchanted Gold Block", "Confirm Instant Buy", "Confirm Buy Order", "Confirm Sell Offer",
+                "How many do you want?", "How much do you want to pay?", "At what price are you selling?",
+                "Co-op Auction House", "Confirm BIN Auction", "BIN Auction View"}) {
+            check(Locks.tradeTitle(title), "Craft inputs stay locked in " + title);
+        }
+        for (String title : new String[]{"Hephaestus Anvil", "\"Hephaestus Anvil\" Recipes", "Craft Item",
+                "Large Chest", "Crafting", "The Forge", "Kat", "Confirm"}) {
+            check(!Locks.tradeTitle(title), "Craft inputs are free in " + title);
+        }
         System.out.println("GuardCheck passed");
     }
 }

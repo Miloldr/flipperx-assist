@@ -30,18 +30,24 @@ public final class Locks {
 
     public record Order(String name, String side, double price) {}
 
-    public record Set_(List<Order> orders, Set<String> items, List<String> orderLore, List<String> itemLore,
-                       String blocked) {
-        static final Set_ NONE = new Set_(List.of(), Set.of(), List.of(), List.of(), "");
+    public record Set_(List<LockRules.Rule> rules, List<Order> orders, Set<String> items, List<String> orderLore,
+                       List<String> itemLore, String blocked) {
+        static final Set_ NONE = new Set_(List.of(), List.of(), Set.of(), List.of(), List.of(), "");
     }
+
+    private record Hit(String key, LockRules.Rule rule) {}
+
+    private record Page(Set_ set, String title, List<LockRules.Rule> rules) {}
 
     private static final Pattern PRICE = Pattern.compile("(?i)price per unit:\\s*([\\d,]+(?:\\.\\d+)?)");
     private static final double DRIFT = 0.02;
     private static final long OVERRIDE_MS = 60_000;
+    private static final String HOLDING = "h:";
     private static final int GOLD = 0xFFFFB13B;
     private static final int DARK = 0xFF3A2A10;
 
     private static volatile Set_ current = Set_.NONE;
+    private static volatile Page page = new Page(Set_.NONE, "", List.of());
     private static final Map<String, Long> overrides = new ConcurrentHashMap<>();
 
     public static void receive(JsonObject msg) {
@@ -59,8 +65,8 @@ public final class Locks {
             for (JsonElement e : msg.getAsJsonArray("items")) if (e.isJsonPrimitive()) items.add(AhMenus.key(e.getAsString()));
         }
         items.remove("");
-        current = new Set_(List.copyOf(orders), Set.copyOf(items), lines(msg.get("order_lore")), lines(msg.get("item_lore")),
-                str(msg, "blocked"));
+        current = new Set_(LockRules.parse(msg.get("rules")), List.copyOf(orders), Set.copyOf(items),
+                lines(msg.get("order_lore")), lines(msg.get("item_lore")), str(msg, "blocked"));
     }
 
     private static List<String> lines(JsonElement e) {
@@ -73,33 +79,68 @@ public final class Locks {
         return o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : "";
     }
 
-    private static boolean ordersMenu(AbstractContainerScreen<?> menu) {
-        String t = GameUtil.strip(menu.getTitle().getString()).trim().toLowerCase(Locale.ROOT);
-        return t.endsWith("bazaar orders");
+    private static String title(AbstractContainerScreen<?> menu) {
+        return GameUtil.strip(menu.getTitle().getString()).trim();
     }
 
-    private static boolean tradeMenu(AbstractContainerScreen<?> menu) {
-        return tradeTitle(GameUtil.strip(menu.getTitle().getString()));
-    }
-
-    public static boolean tradeTitle(String title) {
-        String t = title.trim().toLowerCase(Locale.ROOT);
-        return t.contains("bazaar") || t.contains("auction") || t.contains("\u279c") || t.equals("order options")
-                || t.contains("at what price") || t.contains("how many") || t.contains("how much do you want to pay")
-                || t.startsWith("confirm") && (t.contains("instant") || t.contains("buy order") || t.contains("sell offer"));
-    }
-
-    public static String keyOf(AbstractContainerScreen<?> menu, Slot slot) {
-        Set_ s = current;
-        if (slot == null || !slot.hasItem() || (s.orders().isEmpty() && s.items().isEmpty())) return null;
-        ItemStack stack = slot.getItem();
-        if (slot.container instanceof Inventory) {
-            if (slot.getContainerSlot() >= 36 || !tradeMenu(menu)) return null;
-            String name = AhMenus.key(GameUtil.itemName(stack));
-            return s.items().contains(name) ? "i:" + name : null;
+    private static List<LockRules.Rule> rulesOn(Set_ s, String title) {
+        Page p = page;
+        if (p.set() != s || !p.title().equals(title)) {
+            p = new Page(s, title, s.rules().stream().filter(r -> r.on(title)).toList());
+            page = p;
         }
-        if (!ordersMenu(menu)) return null;
-        String raw = AhMenus.key(GameUtil.rawName(stack));
+        return p.rules();
+    }
+
+    private static Hit hit(String title, List<Slot> slots, Slot slot) {
+        Set_ s = current;
+        if (slot == null || !slot.hasItem() || s.rules().isEmpty()) return null;
+        boolean mine = slot.container instanceof Inventory;
+        if (mine && slot.getContainerSlot() >= 36) return null;
+        List<LockRules.Rule> rules = rulesOn(s, title);
+        if (rules.isEmpty()) return null;
+        ItemStack stack = slot.getItem();
+        int at = mine ? slot.getContainerSlot() : slot.index;
+        String name = GameUtil.strip(GameUtil.rawName(stack)).trim();
+        for (LockRules.Rule r : rules) {
+            if (!r.covers(mine, at, name)) continue;
+            String key = switch (r.need()) {
+                case ALWAYS -> "s:" + title + ":" + (mine ? "i" : "m") + at;
+                case ITEM -> itemKey(s, r, stack);
+                case PRODUCT -> itemKey(s, r, stackAt(slots, r.product()));
+                case HOLDING -> held(s, r, slots).isEmpty() ? null : HOLDING;
+                case ORDER -> orderKey(s, stack);
+            };
+            if (key != null) return new Hit(key, r);
+        }
+        return null;
+    }
+
+    private static String itemKey(Set_ s, LockRules.Rule r, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return null;
+        String name = AhMenus.key(GameUtil.itemName(stack));
+        return (r.items().isEmpty() ? s.items() : r.items()).contains(name) ? "i:" + name : null;
+    }
+
+    private static ItemStack stackAt(List<Slot> slots, int index) {
+        for (Slot s : slots) {
+            if (s.index == index && !(s.container instanceof Inventory)) return s.getItem();
+        }
+        return null;
+    }
+
+    private static List<String> held(Set_ s, LockRules.Rule r, List<Slot> slots) {
+        List<String> out = new ArrayList<>();
+        for (Slot x : slots) {
+            if (!(x.container instanceof Inventory) || x.getContainerSlot() >= 36 || !x.hasItem()) continue;
+            String key = itemKey(s, r, x.getItem());
+            if (key != null && !overridden(key)) out.add(key);
+        }
+        return out;
+    }
+
+    private static String orderKey(Set_ s, ItemStack stack) {
+        String raw = AhMenus.key(GameUtil.strip(GameUtil.rawName(stack)));
         String side = raw.startsWith("buy ") ? "buy" : raw.startsWith("sell ") ? "sell" : null;
         if (side == null) return null;
         String name = raw.substring(side.length() + 1).trim();
@@ -120,16 +161,35 @@ public final class Locks {
         return null;
     }
 
-    public static boolean locked(AbstractContainerScreen<?> menu, Slot slot) {
-        String key = keyOf(menu, slot);
-        if (key == null) return false;
+    private static boolean overridden(String key) {
         Long until = overrides.get(key);
-        return until == null || until < System.currentTimeMillis();
+        return until != null && until >= System.currentTimeMillis();
+    }
+
+    private static Hit lock(String title, List<Slot> slots, Slot slot) {
+        Hit h = hit(title, slots, slot);
+        return h == null || overridden(h.key()) ? null : h;
+    }
+
+    static String lockedBy(String title, List<Slot> slots, Slot slot) {
+        Hit h = lock(title, slots, slot);
+        return h == null ? null : h.key();
+    }
+
+    static boolean unlock(String title, List<Slot> slots, Slot slot) {
+        Hit h = hit(title, slots, slot);
+        if (h == null) return false;
+        long until = System.currentTimeMillis() + OVERRIDE_MS;
+        if (h.key().equals(HOLDING)) for (String k : held(current, h.rule(), slots)) overrides.put(k, until);
+        else overrides.put(h.key(), until);
+        return true;
     }
 
     public static List<String> lore(AbstractContainerScreen<?> menu, Slot slot) {
-        if (!locked(menu, slot)) return List.of();
-        List<String> raw = slot.container instanceof Inventory ? current.itemLore() : current.orderLore();
+        Hit h = lock(title(menu), menu.getMenu().slots, slot);
+        if (h == null || !h.rule().mark()) return List.of();
+        List<String> raw = !h.rule().lore().isEmpty() ? h.rule().lore()
+                : h.rule().need() == LockRules.Need.ORDER ? current.orderLore() : current.itemLore();
         String key = AssistClient.get() == null ? "the unlock key" : AssistClient.get().unlockKeyName();
         List<String> out = new ArrayList<>();
         for (String l : raw) out.add(l.replace("{key}", key));
@@ -140,55 +200,34 @@ public final class Locks {
         if (!Location.skyBlock() || (button != 0 && button != 1)) return false;
         Slot slot = Port.get().hoveredSlot(menu);
         if (slot == null) return false;
-        boolean sellAll = !(slot.container instanceof Inventory) && slot.hasItem()
-                && GameUtil.strip(GameUtil.rawName(slot.getItem())).trim().equalsIgnoreCase("Sell Inventory Now")
-                && holdsLocked(menu);
-        if (!sellAll && !locked(menu, slot)) return false;
+        Hit h = lock(title(menu), menu.getMenu().slots, slot);
+        if (h == null) return false;
         AssistState state = AssistClient.state();
         AssistState.Step step = state.step();
         if (state.running() && state.current() && step.isClick() && step.slot() == slot.index) return false;
         String key = AssistClient.get() == null ? "the unlock key" : AssistClient.get().unlockKeyName();
-        String text = current.blocked().isEmpty() ? "Locked by FlipperX. Press {key} to override." : current.blocked();
+        String text = !h.rule().blocked().isEmpty() ? h.rule().blocked()
+                : current.blocked().isEmpty() ? "Locked by FlipperX. Press {key} to override." : current.blocked();
         state.notice(text.replace("{key}", key), 3000);
         return true;
     }
 
-    private static boolean holdsLocked(AbstractContainerScreen<?> menu) {
-        for (Slot s : menu.getMenu().slots) {
-            if (s.container instanceof Inventory && s.getContainerSlot() < 36 && locked(menu, s)) return true;
-        }
-        return false;
-    }
-
     public static boolean override(AbstractContainerScreen<?> menu) {
-        Slot slot = Port.get().hoveredSlot(menu);
-        String key = keyOf(menu, slot);
-        if (key == null) {
-            if (slot != null && slot.hasItem() && holdsLocked(menu)
-                    && GameUtil.strip(GameUtil.rawName(slot.getItem())).trim().equalsIgnoreCase("Sell Inventory Now")) {
-                for (Slot s : menu.getMenu().slots) {
-                    String k = keyOf(menu, s);
-                    if (k != null) overrides.put(k, System.currentTimeMillis() + OVERRIDE_MS);
-                }
-                AssistClient.state().notice("Unlocked for a minute.", 2500);
-                return true;
-            }
-            return false;
-        }
-        overrides.put(key, System.currentTimeMillis() + OVERRIDE_MS);
+        if (!unlock(title(menu), menu.getMenu().slots, Port.get().hoveredSlot(menu))) return false;
         AssistClient.state().notice("Unlocked for a minute.", 2500);
         return true;
     }
 
     public static void draw(GuiGraphicsExtractor g, AbstractContainerScreen<?> menu) {
         if (!Location.skyBlock()) return;
-        Set_ s = current;
-        if (s.orders().isEmpty() && s.items().isEmpty()) return;
+        String title = title(menu);
+        if (rulesOn(current, title).isEmpty()) return;
         AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) menu;
         int left = acc.bzassist$getLeftPos(), top = acc.bzassist$getTopPos();
         boolean any = false;
         for (Slot slot : menu.getMenu().slots) {
-            if (!locked(menu, slot)) continue;
+            Hit h = lock(title, menu.getMenu().slots, slot);
+            if (h == null || !h.rule().mark()) continue;
             if (!any) {
                 g.nextStratum();
                 any = true;

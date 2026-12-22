@@ -1,10 +1,18 @@
 import com.flipperx.assist.AssistState.Step;
 import com.flipperx.assist.game.Compat;
-import com.flipperx.assist.game.Locks;
+import com.flipperx.assist.game.LockCheck;
+import com.flipperx.assist.game.LockRules;
 import com.flipperx.assist.game.Misclick;
 import com.google.gson.JsonParser;
 
+import java.util.List;
+
 public class GuardCheck {
+    static LockRules.Need need(List<LockRules.Rule> rules, String title, boolean inventory, int slot, String name) {
+        for (LockRules.Rule r : rules) if (r.on(title) && r.covers(inventory, slot, name)) return r.need();
+        return null;
+    }
+
     static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
     }
@@ -74,16 +82,30 @@ public class GuardCheck {
                 "Anything unknown in a guard is dropped");
         check(!Misclick.wrong(step("{\"kind\":\"wait\",\"guard\":{\"block\":[1]}}"), 1, 0), "Only click steps");
 
+        List<LockRules.Rule> rules = LockRules.parse(JsonParser.parseString(LockCheck.RULES));
+        check(rules.size() == 4, "Every rule of the server is read");
         for (String title : new String[]{"Co-op Bazaar Orders", "Bazaar \u279c Oddities", "Order options",
                 "Gold \u279c Enchanted Gold Block", "Confirm Instant Buy", "Confirm Buy Order", "Confirm Sell Offer",
                 "How many do you want?", "How much do you want to pay?", "At what price are you selling?",
                 "Co-op Auction House", "Confirm BIN Auction", "BIN Auction View"}) {
-            check(Locks.tradeTitle(title), "Craft inputs stay locked in " + title);
+            check(need(rules, title, true, 5, "Plasma") == LockRules.Need.ITEM, "Craft inputs stay locked in " + title);
         }
         for (String title : new String[]{"Hephaestus Anvil", "\"Hephaestus Anvil\" Recipes", "Craft Item",
                 "Large Chest", "Crafting", "The Forge", "Kat", "Confirm"}) {
-            check(!Locks.tradeTitle(title), "Craft inputs are free in " + title);
+            check(need(rules, title, true, 5, "Plasma") == null, "Craft inputs are free in " + title);
         }
+        for (String button : new String[]{"Create Sell Offer", "Sell Instantly"}) {
+            check(need(rules, "Forge \u279c Plasma", false, 16, button) == LockRules.Need.PRODUCT, button + " asks what the page sells");
+            check(need(rules, "Craft Item", false, 16, button) == null, button + " is only locked on a product page");
+        }
+        check(need(rules, "Forge \u279c Plasma", false, 15, "Create Buy Order") == null, "Buying it stays open");
+        check(need(rules, "Bazaar \u279c Oddities", false, 47, "Sell Inventory Now") == LockRules.Need.HOLDING, "Selling all asks what is held");
+        check(need(rules, "Your Bazaar Orders", false, 20, "BUY Plasma") == LockRules.Need.ORDER, "Order rows ask for our orders");
+        List<LockRules.Rule> odd = LockRules.parse(JsonParser.parseString("[{\"title\":\"(\"},{\"need\":\"later\"},"
+                + "{\"in\":\"hotbar\"},7,{\"title\":\"^Storage$\",\"slots\":[4,8],\"items\":[\"\\u00a7aPlasma\"]}]"));
+        check(odd.size() == 1 && need(odd, "Storage", false, 8, "x") == LockRules.Need.ALWAYS
+                && need(odd, "Storage", false, 9, "x") == null, "Unknown rules are left out, single slots can be locked");
+        check(LockRules.parse(null).isEmpty(), "No rules, nothing locked");
         System.out.println("GuardCheck passed");
     }
 }

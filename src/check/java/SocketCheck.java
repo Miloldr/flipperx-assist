@@ -23,6 +23,16 @@ public class SocketCheck {
             Thread.sleep(5);
         }
     }
+    static long back(Peer peer, AssistSocket socket, boolean update) throws Exception {
+        int had = peer.connections.get();
+        long closed = System.currentTimeMillis();
+        if (update) peer.updating(); else peer.latest.close();
+        until(() -> !socket.connected());
+        until(() -> { socket.connect(); return peer.connections.get() == had + 1; });
+        long waited = System.currentTimeMillis() - closed;
+        until(socket::connected);
+        return waited;
+    }
     public static void main(String[] args) throws Exception {
         try (Peer peer = new Peer()) {
             AssistState state = new AssistState();
@@ -100,6 +110,16 @@ public class SocketCheck {
             until(() -> peer.frames.size() == before + 1);
             check(peer.frames.get(before).equals("{\"after\":true}") && peer.binary.size() == 40,
                     "A new connection kept compressing before the server offered it");
+            long waited = back(peer, socket, true);
+            check(waited >= 290 && waited < 800, "Back " + waited + " ms after an update, not within the first wait");
+            socket.expectRestart(100);
+            for (long wait = 100; wait <= 400; wait *= 2) {
+                waited = back(peer, socket, false);
+                check(waited >= wait - 10 && waited < wait * 1.5 + 200, "Waited " + waited + " ms, not about " + wait);
+            }
+            socket.expectRestart(1);
+            waited = back(peer, socket, false);
+            check(waited >= 40, "The server's wait has no floor: " + waited);
             socket.close();
         }
         AssistState state = new AssistState();
@@ -150,7 +170,7 @@ public class SocketCheck {
         check(cooling.coolEnd() - cooling.coolStart() == 3000, "A cooldown did not start where the server said");
         check(cooling.ahead(20, click).coolEnd() == cooling.coolEnd(), "A step sent ahead lost its cooldown");
         check(!click.cooling(before), "A step without a cooldown is cooling");
-        System.out.println("Socket/state checks passed: single connection, ordered sends, compressed sends, stale callbacks, reconnect backoff, stop/reset, sign origin.");
+        System.out.println("Socket/state checks passed: single connection, ordered sends, compressed sends, stale callbacks, reconnect backoff, quick return after an update, stop/reset, sign origin.");
     }
 
     static final class Peer implements AutoCloseable {
@@ -199,6 +219,10 @@ public class SocketCheck {
                     out.write(0x81); out.write(reply.length); out.write(reply); out.flush();
                 }
             } catch (Exception ignored) { }
+        }
+        void updating() throws IOException {
+            latest.getOutputStream().write(new byte[]{(byte)0x88, 2, 3, (byte)0xF4});
+            latest.getOutputStream().flush();
         }
         public void close() throws IOException {
             server.close(); if (latest != null) latest.close();

@@ -1729,7 +1729,10 @@ public class AssistClient implements ClientModInitializer {
                 passiveOpenUntil = passiveAt + SUMMARY_WAIT_MS;
             }
             case "message" -> {
-                if (msg.has("restart") && msg.get("restart").getAsBoolean()) socket.expectRestart();
+                if (msg.has("restart") && msg.get("restart").getAsBoolean()) {
+                    if (msg.has("retry_ms")) socket.expectRestart(msg.get("retry_ms").getAsLong());
+                    else socket.expectRestart();
+                }
                 if (msg.has("text")) chat(msg.get("text").getAsString());
             }
             case "chat" -> {

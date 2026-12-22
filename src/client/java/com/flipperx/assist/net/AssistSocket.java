@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import java.util.zip.Deflater;
 
@@ -31,6 +32,8 @@ public final class AssistSocket {
     private long retryAt;
     private long backoffMs = 1000;
     private long restartUntil;
+    private long restartFirstMs = 300;
+    private long restartWaitMs = restartFirstMs;
     private static final long RESTART_RETRY_MS = 2000;
     private static final long RESTART_WINDOW_MS = 180_000;
     private CompletableFuture<?> sends = CompletableFuture.completedFuture(null);
@@ -80,6 +83,12 @@ public final class AssistSocket {
 
     public synchronized void expectRestart() {
         restartUntil = System.currentTimeMillis() + RESTART_WINDOW_MS;
+        restartWaitMs = restartFirstMs;
+    }
+
+    public synchronized void expectRestart(long firstMs) {
+        restartFirstMs = Math.clamp(firstMs, 50, 10_000);
+        expectRestart();
     }
 
     public synchronized void deflate() {
@@ -125,7 +134,8 @@ public final class AssistSocket {
         state.disconnected();
         long now = System.currentTimeMillis();
         if (now < restartUntil) {
-            retryAt = now + RESTART_RETRY_MS;
+            retryAt = now + restartWaitMs + ThreadLocalRandom.current().nextLong(restartWaitMs / 2 + 1);
+            restartWaitMs = Math.max(restartFirstMs, Math.min(restartWaitMs * 2, RESTART_RETRY_MS));
             backoffMs = 1000;
         } else {
             retryAt = now + backoffMs;

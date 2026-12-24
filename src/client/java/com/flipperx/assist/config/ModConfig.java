@@ -8,10 +8,13 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public final class ModConfig {
@@ -50,6 +53,8 @@ public final class ModConfig {
     public String updateTried;
     public String updateDir;
     public String install;
+
+    private final transient Set<String> changedTokens = new HashSet<>();
 
     private static ModConfig instance;
 
@@ -94,7 +99,34 @@ public final class ModConfig {
     public synchronized void save() {
         try {
             Files.createDirectories(PATH.getParent());
-            Files.writeString(PATH, GSON.toJson(this));
+            Path target = Files.exists(PATH) ? PATH.toRealPath() : PATH;
+            mergeTokens(target);
+            String json = GSON.toJson(this);
+            Path temp = target.resolveSibling("bzassist." + ProcessHandle.current().pid() + ".tmp");
+            try {
+                Files.writeString(temp, json);
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (Exception e) {
+                Files.writeString(target, json);
+                Files.deleteIfExists(temp);
+            }
+            changedTokens.clear();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void mergeTokens(Path file) {
+        try {
+            if (!Files.exists(file)) return;
+            ModConfig saved = GSON.fromJson(Files.readString(file), ModConfig.class);
+            if (saved == null || saved.tokens == null) return;
+            Map<String, String> merged = new HashMap<>(saved.tokens);
+            for (String uuid : changedTokens) {
+                String token = tokens.get(uuid);
+                if (token == null) merged.remove(uuid);
+                else merged.put(uuid, token);
+            }
+            tokens = merged;
         } catch (Exception ignored) {
         }
     }
@@ -123,13 +155,15 @@ public final class ModConfig {
         return tokens.get(normalise(uuid));
     }
 
-    public void setToken(String uuid, String token) {
+    public synchronized void setToken(String uuid, String token) {
         tokens.put(normalise(uuid), token);
+        changedTokens.add(normalise(uuid));
         save();
     }
 
-    public void clearToken(String uuid) {
+    public synchronized void clearToken(String uuid) {
         tokens.remove(normalise(uuid));
+        changedTokens.add(normalise(uuid));
         save();
     }
 

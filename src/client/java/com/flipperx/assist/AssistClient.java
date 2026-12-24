@@ -131,6 +131,10 @@ public class AssistClient implements ClientModInitializer {
     private long leftWorldAt;
     private static final long WORLD_GONE_MS = 15_000;
     private boolean authBlocked;
+    private static final long RELINK_MS = 30_000;
+    private static final long STOP_RESEND_MS = 60_000;
+    private long relinkUntil;
+    private long stopHeldUntil;
     private final Reports reports = new Reports();
     private final Lag lag = new Lag();
     private int reportedContext;
@@ -409,6 +413,9 @@ public class AssistClient implements ClientModInitializer {
         if (!authUuid.isEmpty() && !uuid.equals(authUuid)) {
             socket.close();
             STATE.reset();
+            Locks.clear();
+            relinkUntil = 0;
+            stopHeldUntil = 0;
             authSent = false;
             authBlocked = false;
             pendingLinkUuid = null;
@@ -1605,6 +1612,11 @@ public class AssistClient implements ClientModInitializer {
                 if (msg.has("idle_tick_ms")) tickEveryMs = Math.max(250, Math.min(10_000, msg.get("idle_tick_ms").getAsLong()));
                 boolean running = msg.has("running") && msg.get("running").getAsBoolean();
                 boolean resume = STATE.takeResume();
+                if (running && System.currentTimeMillis() < stopHeldUntil) {
+                    sendStop();
+                    running = false;
+                }
+                stopHeldUntil = 0;
                 STATE.running(running);
                 if (running) {
                     STATE.status("Reconnected.");
@@ -1628,6 +1640,7 @@ public class AssistClient implements ClientModInitializer {
                 authSent = false;
                 STATE.disconnected();
                 STATE.forgetResume();
+                Locks.clear();
                 String reason = msg.has("reason") ? msg.get("reason").getAsString() : "unknown";
                 if (reason.contains("token")) config.clearToken(currentUuid());
                 authBlocked = true;
@@ -1786,7 +1799,16 @@ public class AssistClient implements ClientModInitializer {
     }
 
     public void requestLink(boolean open) {
-        if (open && (config.tokenFor(currentUuid()) != null || !Location.skyBlock())) return;
+        boolean linked = config.tokenFor(currentUuid()) != null;
+        if (open && (linked || !Location.skyBlock())) return;
+        long now = System.currentTimeMillis();
+        if (linked && !authBlocked && pendingLinkUuid == null && now > relinkUntil) {
+            relinkUntil = now + RELINK_MS;
+            chat("This account is already linked. Run /flipperx login again for a new link.");
+            return;
+        }
+        relinkUntil = 0;
+        stopHeldUntil = 0;
         openLoginUntil = open ? System.currentTimeMillis() + 15_000 : 0;
         socket.close();
         STATE.reset();
@@ -1815,6 +1837,8 @@ public class AssistClient implements ClientModInitializer {
     public void logout() {
         socket.close();
         config.clearToken(currentUuid());
+        Locks.clear();
+        stopHeldUntil = 0;
         pendingLinkUuid = null;
         linkSent = false;
         authBlocked = false;
@@ -1854,6 +1878,7 @@ public class AssistClient implements ClientModInitializer {
     }
 
     private void start(boolean announce) {
+        if (announce) stopHeldUntil = 0;
         if (STATE.running()) {
             if (announce && STATE.finishing()) finish("off", false);
             return;
@@ -1873,6 +1898,7 @@ public class AssistClient implements ClientModInitializer {
     }
 
     private void startedLocally() {
+        stopHeldUntil = 0;
         STATE.step(AssistState.Step.NONE);
         STATE.running(true);
         forceReport = true;
@@ -1903,11 +1929,15 @@ public class AssistClient implements ClientModInitializer {
         return ZoneId.systemDefault().getRules().getOffset(Instant.now()).getTotalSeconds() / 60;
     }
 
-    public void stop() {
-        sendLag(true);
+    private boolean sendStop() {
         JsonObject o = new JsonObject();
         o.addProperty("type", "stop");
-        socket.send(o);
+        return socket.send(o);
+    }
+
+    public void stop() {
+        sendLag(true);
+        stopHeldUntil = sendStop() ? System.currentTimeMillis() + STOP_RESEND_MS : Long.MAX_VALUE;
         STATE.forgetResume();
         STATE.running(false);
         STATE.step(AssistState.Step.NONE);

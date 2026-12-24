@@ -69,6 +69,11 @@ public final class Locks {
                 lines(msg.get("order_lore")), lines(msg.get("item_lore")), str(msg, "blocked"));
     }
 
+    public static void clear() {
+        current = Set_.NONE;
+        overrides.clear();
+    }
+
     private static List<String> lines(JsonElement e) {
         List<String> out = new ArrayList<>();
         if (e != null && e.isJsonArray()) for (JsonElement l : e.getAsJsonArray()) if (l.isJsonPrimitive()) out.add(l.getAsString());

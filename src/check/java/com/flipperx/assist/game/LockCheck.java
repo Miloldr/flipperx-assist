@@ -95,6 +95,14 @@ public class LockCheck {
         check(Locks.lockedBy("Dwarven Mines \u279c Sorrow", sorrow, sorrow.get(16)) == null, "New rules replace the old");
         receive("[\"Sorrow\"]", null);
         check(Locks.lockedBy("Storage", storage, storage.get(4)) == null, "No rules, nothing locked");
+
+        receive("[\"Plasma\"]", RULES);
+        check(Locks.unlock(page, plasma, plasma.get(16)), "Opened with the key");
+        Locks.clear();
+        check(Locks.lockedBy("Bazaar \u279c Oddities", bazaar, bazaar.get(47)) == null
+                && Locks.lockedBy("Your Bazaar Orders", orders, orders.get(19)) == null, "Nothing locked once the link ends");
+        receive("[\"Plasma\"]", RULES);
+        check(mine.equals(Locks.lockedBy(page, plasma, plasma.get(16))), "The key's minute ends with the link");
         System.out.println("LockCheck passed");
     }
 }

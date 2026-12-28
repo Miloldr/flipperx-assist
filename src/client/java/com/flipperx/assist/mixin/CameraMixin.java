@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Camera.class)
@@ -29,15 +30,20 @@ public abstract class CameraMixin {
     @Inject(method = "alignWithEntity", at = @At("TAIL"), require = 0)
     private void bzassist$summary(float partial, CallbackInfo ci) {
         if (!Scene.on() || entity == null) return;
-        Vec3 eye = entity.getEyePosition(partial).add(0, -0.25, 0);
+        Vec3 eye = entity.getEyePosition(partial).add(0, Scene.height(), 0);
         setPosition(eye);
         Scene.frame(entity, eye, entity.getViewYRot(partial) + 180f, (yaw, pitch) -> {
             setRotation(yaw, pitch);
-            return getMaxZoom(Scene.distance());
+            return Scene.walls() ? getMaxZoom(Scene.distance()) : Scene.distance();
         });
         setRotation(Scene.yaw(), Scene.pitch());
-        move(-getMaxZoom(Scene.distance()), 0f, 0f);
+        move(-Scene.back(getMaxZoom(Scene.distance())), 0f, 0f);
         Scene.placed(position);
         setRotation(Scene.yaw() - Scene.turn(), Scene.pitch());
+    }
+
+    @ModifyVariable(method = "setupPerspective", at = @At("HEAD"), ordinal = 0, argsOnly = true, require = 0)
+    private float bzassist$cut(float near) {
+        return Scene.near(near);
     }
 }

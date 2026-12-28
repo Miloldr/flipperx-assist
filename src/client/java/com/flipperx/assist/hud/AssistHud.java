@@ -147,7 +147,9 @@ public final class AssistHud {
         AssistClient client = AssistClient.get();
         boolean menu = GameUtil.shownScreen() instanceof AbstractContainerScreen<?>
                 || GameUtil.shownScreen() instanceof AbstractSignEditScreen;
-        Head head = running ? head(step, menu, client == null ? null : client.autocommandKey())
+        AssistState.Hand hand = running && !menu ? inHand(step) : AssistState.Hand.NONE;
+        Head head = !hand.text().isEmpty() ? new Head(hand.text(), "", false)
+                : running ? head(step, menu, client == null ? null : client.autocommandKey())
                 : new Head("Bazaar Assist", "", false);
         boolean icon = head.icon() && step.itemId() != null;
         int indent = icon ? 21 : 0;
@@ -159,7 +161,7 @@ public final class AssistHud {
         if (!head.aside().isEmpty() && !asideFits) add(notes, font, head.aside(), inner, "dim", true, false);
         boolean blocked = running && state.showTarget() && !step.cue().blocked().isBlank() && Misclick.blocked(step);
         if (blocked) add(notes, font, step.cue().blocked(), inner, "bad", true, false);
-        else add(notes, font, running ? step.hint() : state.status(), inner, "dim", true, false);
+        else add(notes, font, !hand.text().isEmpty() ? hand.why() : running ? step.hint() : state.status(), inner, "dim", true, false);
         add(notes, font, state.notice(), inner, "warn", false, true);
         var incident = state.incident();
         if (incident != null) add(notes, font, incident.label() + ": " + incident.text(), inner,
@@ -203,11 +205,11 @@ public final class AssistHud {
         g.pose().pushMatrix();
         g.pose().translate(gx, gy);
         g.pose().scale(s, s);
-        Draw.panel(g, 0, 0, width, height, menu);
+        Draw.panel(g, 0, 0, width, height, bar ? 2 : 0);
 
         if (icon && ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), pad, TOP - 4, 0xFFFFFFFF) && stepAlpha < 1f) {
             g.nextStratum();
-            g.fill(pad, TOP - 4, pad + 16, TOP + 12, Draw.argb(menu ? "panel_menu" : "panel", 1f - stepAlpha));
+            g.fill(pad, TOP - 4, pad + 16, TOP + 12, Draw.argb("panel", 1f - stepAlpha));
         }
         int cursor = TOP;
         for (FormattedCharSequence line : title) {
@@ -430,19 +432,28 @@ public final class AssistHud {
         HIGHLIGHT.draw(g, screen, slotX, slotY, SlotHighlight.Look.of(ModConfig.get()), right, coolStart, coolEnd);
     }
 
+    private static AssistState.Hand inHand(Step step) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || step.hand().slots().isEmpty()) return AssistState.Hand.NONE;
+        int slot = player.getInventory().getSelectedSlot();
+        return step.hand().holds(slot, GameUtil.itemName(player.getInventory().getItem(slot))) ? step.hand() : AssistState.Hand.NONE;
+    }
+
     public static boolean showingDeposits(AssistState state) {
         return state.running() && state.showTarget() && !state.step().depositSlots().isEmpty() && Location.skyBlock();
     }
 
     public static void renderDepositHotbar(GuiGraphicsExtractor g, AssistState state) {
         var player = Minecraft.getInstance().player;
-        if (player == null || !showingDeposits(state)) return;
+        if (player == null || !state.running() || !state.showTarget() || !Location.skyBlock()) return;
         Step step = state.step();
+        int to = inHand(step).to();
+        if (to < 0 && step.depositSlots().isEmpty()) return;
         int x = g.guiWidth() / 2 - 88;
         int y = g.guiHeight() - 19;
         List<int[]> rects = new ArrayList<>();
         for (int i = 0; i < 9; i++) {
-            if (!isDeposit(step, i, player.getInventory().getItem(i))) continue;
+            if (i != to && !isDeposit(step, i, player.getInventory().getItem(i))) continue;
             int sx = x + i * 20;
             rects.add(new int[]{sx - 2, y - 2, sx + 18, y + 18});
         }

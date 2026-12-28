@@ -1,3 +1,5 @@
+import com.flipperx.assist.AssistState.Hand;
+import com.flipperx.assist.AssistState.Step;
 import com.flipperx.assist.game.Commands;
 import com.flipperx.assist.net.Hosts;
 import com.flipperx.assist.ui.Blocks;
@@ -47,6 +49,12 @@ public class LookCheck {
         check(Style.tabs().size() == 1 && Style.panel().getFirst().equals("goal"), "Order and tabs follow the server");
         Style.apply(new JsonObject());
         check(Style.color("good") == 0x55FF55 && Style.tabs().size() == 5 && Style.panel().size() == 5, "An empty look is the jar's own");
+
+        Hand hand = Step.from(json("""
+                {"kind":"npc","hand":{"slots":{"1":"Treefrog Shard","12":"Coal"},"to":0,"text":"Switch to slot 1"}}""")).hand();
+        check(hand.holds(1, "Treefrog Shard") && !hand.holds(1, "Coal") && !hand.holds(2, "Treefrog Shard") && hand.to() == 0
+                && hand.slots().size() == 1, "Only that item in that hotbar slot counts as held");
+        check(Step.from(json("{\"kind\":\"npc\",\"hand\":{\"slots\":7,\"to\":99}}")).hand() == Hand.NONE, "A broken hand is none");
 
         Blocks b = Blocks.from(JsonParser.parseString("""
                 [{"type":"row","left":["Hi",{"coins":5000000,"sign":true,"color":"good"}],"scale":99},

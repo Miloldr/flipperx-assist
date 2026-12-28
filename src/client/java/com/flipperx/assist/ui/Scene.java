@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -19,10 +20,10 @@ public final class Scene {
 
     private static final int SIDES = 24;
     private static final int[] TILTS = {0, 14, 32};
-    private static final float SEE = 16f, POSE = 16f;
+    private static final float SEE = 16f;
 
     private static CameraType before;
-    private static boolean hid, chosen;
+    private static boolean hid, chosen, covered, culled = true;
     private static float turn, yaw, pitch;
     private static Vec3 eye = Vec3.ZERO, camera = Vec3.ZERO;
 
@@ -40,9 +41,16 @@ public final class Scene {
 
     public static float distance() { return Style.size("camera_distance") / 10f; }
 
+    public static boolean walls() { return Style.size("camera_walls") == 1; }
+
+    public static double height() { return Style.size("camera_height") / 10.0 - 0.25; }
+
+    public static void again() { chosen = false; }
+
     public static void open() {
         Minecraft mc = Minecraft.getInstance();
         if (before != null || mc.player == null || Style.size("camera") == 0) return;
+        culled = mc.smartCull;
         before = mc.options.getCameraType();
         chosen = false;
         mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
@@ -55,7 +63,10 @@ public final class Scene {
     }
 
     public static void close() {
-        if (before != null) Minecraft.getInstance().options.setCameraType(before);
+        if (before != null) {
+            Minecraft.getInstance().options.setCameraType(before);
+            Minecraft.getInstance().smartCull = culled;
+        }
         before = null;
         if (hid) Compat.hideHud(false);
         hid = false;
@@ -69,14 +80,26 @@ public final class Scene {
 
     public static void frame(Entity self, Vec3 at, float front, Zoom zoom) {
         eye = at;
+        Minecraft.getInstance().smartCull = culled && walls();
         if (!chosen) {
-            choose(self, front, zoom);
+            choose(self, front + Style.size("camera_turn"), zoom);
             chosen = true;
         }
     }
 
+    public static float back(float free) {
+        covered = free < distance() - 0.1f;
+        return walls() ? free : distance();
+    }
+
     public static void placed(Vec3 at) {
         camera = at;
+    }
+
+    public static float near(float usual) {
+        if (!on() || !chosen || walls() || !covered) return usual;
+        double depth = camera.distanceTo(eye) * Math.cos(Math.toRadians(turn));
+        return (float) Math.max(usual, depth - Style.size("camera_keep") / 10.0);
     }
 
     private static void choose(Entity self, float front, Zoom zoom) {
@@ -121,17 +144,35 @@ public final class Scene {
     }
 
     public static boolean hides(Entity e) {
-        if (!on() || !chosen || Style.size("hide_near") == 0) return false;
+        if (!on() || !chosen) return false;
         Entity self = Minecraft.getInstance().player;
         if (e == null || self == null || e == self || e == self.getVehicle()) return false;
-        if (e instanceof Display.TextDisplay) return true;
-        Vec3 at = e.position().add(0, e.getBbHeight() / 2, 0);
-        Vec3 line = eye.subtract(camera);
-        double length = Math.max(0.1, line.length()), along = at.subtract(camera).dot(line) / length;
-        double aside = at.subtract(camera.add(line.scale(along / length))).horizontalDistance();
+        int mode = Style.size("hide_others");
+        boolean label = label(e);
+        if (mode == 2 || label && Style.size("hide_names") == 1) return true;
+        if (mode == 0) return false;
+        if (!label) return blocks(e, self, 0.9);
+        if (blocks(e, self, 1.3)) return true;
+        for (Entity of : self.level().getEntities(e, e.getBoundingBox().inflate(0.6, 3, 0.6)))
+            if (of != self && !label(of) && blocks(of, self, 0.9)) return true;
+        return false;
+    }
+
+    private static boolean label(Entity e) {
+        return e instanceof Display.TextDisplay || e instanceof ArmorStand && e.isInvisible() && e.hasCustomName();
+    }
+
+    private static boolean blocks(Entity e, Entity self, double reach) {
         double wide = e.getBbWidth() / 2;
-        if (along > -1 && along < length && aside < 0.9 + wide) return true;
-        return e.position().subtract(self.position()).horizontalDistance() < 0.9 + wide;
+        if (e.position().subtract(self.position()).horizontalDistance() < 0.9 + wide) return true;
+        Vec3 at = e.position().add(0, e.getBbHeight() / 2, 0), line = eye.subtract(camera);
+        double length = Math.max(0.1, line.length()), along = at.subtract(camera).dot(line) / length;
+        return along > -1 && along < length
+                && at.subtract(camera.add(line.scale(along / length))).horizontalDistance() < reach + wide;
+    }
+
+    public static boolean names() {
+        return on() && hid && Style.size("hide_names") == 0;
     }
 
     public static void pose(Entity e, EntityRenderState state) {
@@ -142,8 +183,9 @@ public final class Scene {
         }
         if (e == Minecraft.getInstance().player && chosen && Style.size("turn_player") == 1
                 && state instanceof LivingEntityRenderState body) {
-            body.bodyRot = yaw + 180f + POSE;
-            body.yRot = -POSE;
+            float side = Style.size("player_turn"), head = Math.clamp(side, -50f, 50f);
+            body.bodyRot = yaw + 180f + side;
+            body.yRot = -head;
             body.xRot = 0f;
         }
     }

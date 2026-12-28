@@ -2,7 +2,12 @@ package com.flipperx.assist.ui;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -13,7 +18,7 @@ public final class Style {
             Map.entry("text", 0xFFFFFF), Map.entry("dim", 0xAAAAAA), Map.entry("good", 0x55FF55),
             Map.entry("bad", 0xFF8078), Map.entry("warn", 0xFFD27A), Map.entry("panel", 0x14120F),
             Map.entry("line", 0xFFFFFF), Map.entry("past", 0xD9D5CB), Map.entry("main", 0xF4F2EC),
-            Map.entry("main_edge", 0xA9A294), Map.entry("main_text", 0x1A1714), Map.entry("shade", 0x000000), Map.entry("panel_menu", 0x3A3632));
+            Map.entry("main_edge", 0xA9A294), Map.entry("main_text", 0x1A1714), Map.entry("shade", 0x000000));
     private static final Map<String, int[]> SIZES = Map.ofEntries(
             Map.entry("panel_alpha", new int[]{84, 30, 100}), Map.entry("line_alpha", new int[]{41, 10, 100}),
             Map.entry("track_alpha", new int[]{18, 5, 60}), Map.entry("shade_alpha", new int[]{80, 30, 95}),
@@ -22,11 +27,13 @@ public final class Style {
             Map.entry("column", new int[]{226, 180, 300}), Map.entry("margin", new int[]{40, 8, 80}),
             Map.entry("camera", new int[]{1, 0, 1}), Map.entry("camera_side", new int[]{40, 0, 45}),
             Map.entry("hide_hud", new int[]{1, 0, 1}),
-            Map.entry("panel_menu_alpha", new int[]{97, 30, 100}), Map.entry("panel_line", new int[]{0, 0, 100}),
-            Map.entry("panel_menu_line", new int[]{0, 0, 100}), Map.entry("panel_pad", new int[]{7, 3, 14}),
-            Map.entry("camera_distance", new int[]{36, 20, 60}), Map.entry("camera_pitch", new int[]{8, 0, 40}),
-            Map.entry("camera_free", new int[]{1, 0, 1}), Map.entry("turn_player", new int[]{1, 0, 1}),
-            Map.entry("hide_names", new int[]{1, 0, 1}), Map.entry("hide_near", new int[]{1, 0, 1}));
+            Map.entry("panel_line", new int[]{20, 0, 100}), Map.entry("panel_pad", new int[]{7, 3, 14}),
+            Map.entry("camera_distance", new int[]{36, 10, 120}), Map.entry("camera_pitch", new int[]{8, -30, 80}),
+            Map.entry("camera_turn", new int[]{0, -180, 180}), Map.entry("camera_height", new int[]{0, -15, 30}),
+            Map.entry("camera_free", new int[]{1, 0, 1}), Map.entry("camera_walls", new int[]{1, 0, 1}),
+            Map.entry("camera_keep", new int[]{9, 3, 40}), Map.entry("turn_player", new int[]{1, 0, 1}),
+            Map.entry("player_turn", new int[]{16, -180, 180}), Map.entry("hide_names", new int[]{0, 0, 1}),
+            Map.entry("hide_others", new int[]{1, 0, 2}));
 
     private static final List<Tab> TABS = List.of(
             new Tab("controls", "Controls", List.of("key.start", "key.stop", "key.passive", "key.command", "key.unlock")),
@@ -38,6 +45,8 @@ public final class Style {
     private static final int MAX_TEXTS = 200, MAX_TEXT = 240;
 
     public record Tab(String id, String label, List<String> rows) {}
+
+    private static String kept = "";
 
     private static volatile Map<String, Integer> colors = COLORS;
     private static volatile Map<String, Integer> sizes = Map.of();
@@ -87,6 +96,36 @@ public final class Style {
         tabs = own.isEmpty() ? TABS : List.copyOf(own);
         panel = order.isEmpty() ? PANEL : order;
         help = words(msg.get("help"));
+        Scene.again();
+    }
+
+    public static void receive(JsonObject msg) {
+        apply(msg);
+        String now = msg.toString();
+        if (now.equals(kept)) return;
+        kept = now;
+        try {
+            Path file = file();
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, now);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static Path file() {
+        return FabricLoader.getInstance().getConfigDir().resolve("bzassist-look.json");
+    }
+
+    public static void restore() {
+        try {
+            Path file = file();
+            if (!Files.exists(file) || Files.size(file) > 200_000) return;
+            String text = Files.readString(file);
+            apply(JsonParser.parseString(text).getAsJsonObject());
+            kept = text;
+        } catch (Exception ignored) {
+            apply(new JsonObject());
+        }
     }
 
     private static List<String> words(JsonElement e) {

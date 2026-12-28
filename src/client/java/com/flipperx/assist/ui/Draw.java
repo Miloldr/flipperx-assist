@@ -27,10 +27,17 @@ public final class Draw {
         g.fill(x1 - 1, y0 + 1, x1, y1 - 1, argb);
     }
 
-    public static void panel(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, boolean menu) {
-        block(g, x0, y0, x1, y1, argb(menu ? "panel_menu" : "panel", Style.share(menu ? "panel_menu_alpha" : "panel_alpha")));
-        float edge = Style.share(menu ? "panel_menu_line" : "panel_line");
-        if (edge > 0) line(g, x0, y0, x1, y1, argb("line", edge));
+    public static void panel(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int bar) {
+        block(g, x0, y0, x1, y1, argb("panel", Style.share("panel_alpha")));
+        if (Style.size("panel_line") == 0) return;
+        int edge = argb("line", Style.share("panel_line"));
+        if (bar == 0) {
+            line(g, x0, y0, x1, y1, edge);
+            return;
+        }
+        g.fill(x0 + 1, y0, x1 - 1, y0 + 1, edge);
+        g.fill(x0, y0 + 1, x0 + 1, y1 - bar, edge);
+        g.fill(x1 - 1, y0 + 1, x1, y1 - bar, edge);
     }
 
     public static void box(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, boolean hover, float alpha) {

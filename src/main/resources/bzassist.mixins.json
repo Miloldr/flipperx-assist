@@ -8,6 +8,7 @@
     "CameraMixin",
     "EntityShownMixin",
     "EntityStateMixin",
+    "NameShownMixin",
     "ChatScreenMixin",
     "CommandSuggestionsMixin",
     "MenuPacketMixin",

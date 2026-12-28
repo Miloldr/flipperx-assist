@@ -86,20 +86,38 @@ public final class AssistState {
         }
     }
 
+    public record Hand(Map<Integer, String> slots, int to, String text, String why) {
+        public static final Hand NONE = new Hand(Map.of(), -1, "", "");
+
+        static Hand from(com.google.gson.JsonElement e) {
+            if (e == null || !e.isJsonObject()) return NONE;
+            JsonObject o = e.getAsJsonObject();
+            Map<Integer, String> slots = Step.names(o.get("slots"), 9);
+            String text = Step.str(o, "text", "");
+            if (slots.isEmpty() || text.isBlank()) return NONE;
+            int to = o.has("to") && o.get("to").isJsonPrimitive() ? o.get("to").getAsInt() : -1;
+            return new Hand(slots, to < 0 || to > 8 ? -1 : to, text, Step.str(o, "why", ""));
+        }
+
+        public boolean holds(int slot, String name) {
+            return name != null && !name.isEmpty() && name.equals(slots.get(slot));
+        }
+    }
+
     public record Step(String kind, String text, int slot, String click,
                        String label, String hint, String itemId, String itemName, String icon,
                        ItemIcon.Look look, SignOf signOf, long keepMs, Map<Integer, String> depositSlots,
                        long coolStart, long coolEnd, Guard guard, java.util.List<Ghost> ghosts, Cue cue,
-                       boolean fill) {
+                       boolean fill, Hand hand) {
         public static final Step NONE =
                 new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0, Map.of(), 0, 0,
-                        Guard.NONE, java.util.List.of(), Cue.NONE, false);
+                        Guard.NONE, java.util.List.of(), Cue.NONE, false, Hand.NONE);
 
         public Step(String kind, String text, int slot, String click, String label, String hint, String itemId,
                     String itemName, String icon, ItemIcon.Look look, SignOf signOf, long keepMs,
                     Map<Integer, String> depositSlots) {
             this(kind, text, slot, click, label, hint, itemId, itemName, icon, look, signOf, keepMs, depositSlots, 0, 0,
-                    Guard.NONE, java.util.List.of(), Cue.NONE, false);
+                    Guard.NONE, java.util.List.of(), Cue.NONE, false, Hand.NONE);
         }
 
         public static Step from(JsonObject o) {
@@ -127,7 +145,8 @@ public final class AssistState {
                     left > 0 ? now + left : 0,
                     Guard.from(o.get("guard")),
                     Ghost.list(o.get("ghosts")), Cue.from(o.get("cue")),
-                    o.has("fill") && o.get("fill").isJsonPrimitive() && o.get("fill").getAsBoolean());
+                    o.has("fill") && o.get("fill").isJsonPrimitive() && o.get("fill").getAsBoolean(),
+                    Hand.from(o.get("hand")));
         }
 
         public boolean cooling(long now) {
@@ -145,11 +164,14 @@ public final class AssistState {
         }
 
         private static Map<Integer, String> readDepositSlots(JsonObject step) {
-            var value = step.get("deposit_slots");
+            return names(step.get("deposit_slots"), 36);
+        }
+
+        static Map<Integer, String> names(com.google.gson.JsonElement value, int size) {
             if (value == null || !value.isJsonObject()) return Map.of();
             var slots = value.getAsJsonObject();
             Map<Integer, String> names = new HashMap<>();
-            for (int i = 0; i < 36; i++) {
+            for (int i = 0; i < size; i++) {
                 var name = slots.get(Integer.toString(i));
                 if (name != null && name.isJsonPrimitive() && name.getAsJsonPrimitive().isString()) {
                     names.put(i, name.getAsString());
@@ -175,7 +197,7 @@ public final class AssistState {
             return new Step(kind, text, atSlot, click, label, hint, itemId,
                     same ? current.itemName : itemName, same ? current.icon : icon,
                     same ? current.look : look, signOf, keepMs, depositSlots, coolStart, coolEnd, guard, ghosts, cue,
-                    fill);
+                    fill, hand);
         }
 
         public boolean reads(Step other) {

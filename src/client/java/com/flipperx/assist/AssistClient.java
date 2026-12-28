@@ -343,6 +343,7 @@ public class AssistClient implements ClientModInitializer {
                 "key.bzassist.unlock", Compat.keyboard(), Compat.KEY_O,
                 category));
 
+        Style.restore();
         Port.get().registerHud(Identifier.fromNamespaceAndPath("bzassist", "panel"),
                 graphics -> {
                     Screen open = GameUtil.shownScreen();
@@ -1798,7 +1799,7 @@ public class AssistClient implements ClientModInitializer {
                 Component line = Chat.fromServer(msg);
                 if (line != null) raw(line);
             }
-            case "look" -> Style.apply(msg);
+            case "look" -> Style.receive(msg);
             case "toast" -> toast(msg);
             case "sound" -> sound(msg);
             case "helpers" -> helpers(msg);

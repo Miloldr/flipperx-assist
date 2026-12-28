@@ -48,10 +48,18 @@ public record Blocks(List<Entry> entries) {
     }
 
     public record Icon(ItemIcon.Look look, String id, String url) {}
-    public record Row(List<Part> left, List<Part> right, int scale, int gap) implements Block {}
+    public record Row(List<Part> left, List<Part> right, int scale, int gap, int rightScale) implements Block {
+        public Row(List<Part> left, List<Part> right, int scale, int gap) { this(left, right, scale, gap, 1); }
+
+        Row sized(int most, int gap) {
+            return new Row(left, right, Math.min(scale, most), gap, Math.min(rightScale, most));
+        }
+    }
     public record Segment(double to, String color) {}
     public record Bar(List<Segment> parts, int height, int gap) implements Block {}
-    public record Text(String text, String color, int gap) implements Block {}
+    public record Text(String text, String color, int gap, int scale) implements Block {
+        public Text(String text, String color, int gap) { this(text, color, gap, 1); }
+    }
     public record Space(int height) implements Block {}
     public record Button(String label, String action, String value, boolean main, boolean live, String ask) {
         public Button(String label, String action, String value, boolean main, boolean live) {
@@ -78,7 +86,7 @@ public record Blocks(List<Entry> entries) {
     private static Block block(JsonObject o) {
         try {
             return switch (str(o, "type", "row")) {
-                case "row" -> new Row(parts(o.get("left")), parts(o.get("right")), whole(o, "scale", 1, 1, 6), whole(o, "gap", 0, 0, 40));
+                case "row" -> new Row(parts(o.get("left")), parts(o.get("right")), whole(o, "scale", 1, 1, 6), whole(o, "gap", 0, 0, 40), whole(o, "right_scale", 1, 1, 6));
                 case "bar" -> {
                     List<Segment> s = new ArrayList<>();
                     for (JsonElement p : list(o.get("parts"))) {
@@ -87,7 +95,7 @@ public record Blocks(List<Entry> entries) {
                     }
                     yield new Bar(List.copyOf(s), whole(o, "height", 5, 1, 12), whole(o, "gap", 0, 0, 40));
                 }
-                case "text" -> new Text(cut(str(o, "text", "")), str(o, "color", "dim"), whole(o, "gap", 0, 0, 40));
+                case "text" -> new Text(cut(str(o, "text", "")), str(o, "color", "dim"), whole(o, "gap", 0, 0, 40), whole(o, "scale", 1, 1, 6));
                 case "space" -> new Space(whole(o, "height", 6, 0, 80));
                 case "buttons" -> {
                     List<Button> b = new ArrayList<>();
@@ -155,17 +163,29 @@ public record Blocks(List<Entry> entries) {
     public Blocks fit(Font f, int width, int room) {
         Blocks b = this;
         if (b.height(f, width) <= room) return b;
-        b = b.map(x -> x instanceof Space s ? new Space(s.height() / 2) : x instanceof Row r && r.gap() > 2
-                ? new Row(r.left(), r.right(), r.scale(), 2) : x instanceof Text t && t.gap() > 1 ? new Text(t.text(), t.color(), 1) : x);
+        b = b.map(x -> switch (x) {
+            case Space s -> new Space(s.height() / 2);
+            case Row r when r.gap() > 2 -> r.sized(6, 2);
+            case Text t when t.gap() > 1 -> new Text(t.text(), t.color(), 1, t.scale());
+            default -> x;
+        });
         if (b.height(f, width) <= room) return b;
-        b = b.map(x -> x instanceof Row r && r.scale() > 3 ? new Row(r.left(), r.right(), r.scale() - 1, r.gap()) : x);
+        b = b.map(x -> switch (x) {
+            case Row r when Math.max(r.scale(), r.rightScale()) > 3 -> r.sized(Math.max(r.scale(), r.rightScale()) - 1, r.gap());
+            case Chart c when c.height() > 50 -> new Chart(c.x(), c.y(), c.color(), 50, c.from(), c.to(), c.when());
+            default -> x;
+        });
         for (int drop = 9; drop > 0 && b.height(f, width) > room; drop--) {
             int least = drop;
             b = new Blocks(b.entries.stream().filter(e -> e.drop() < least).toList());
         }
-        return b.height(f, width) <= room ? b
-                : b.map(x -> x instanceof Chart c ? new Chart(c.x(), c.y(), c.color(), 24, c.from(), c.to(), c.when())
-                        : x instanceof Row r && r.scale() > 2 ? new Row(r.left(), r.right(), 2, r.gap()) : x);
+        if (b.height(f, width) <= room) return b;
+        return b.map(x -> switch (x) {
+            case Chart c -> new Chart(c.x(), c.y(), c.color(), 24, c.from(), c.to(), c.when());
+            case Row r -> r.sized(2, r.gap());
+            case Text t -> new Text(t.text(), t.color(), t.gap());
+            default -> x;
+        });
     }
 
     public int height(Font f, int width) {
@@ -176,13 +196,17 @@ public record Blocks(List<Entry> entries) {
 
     private static int height(Block b, Font f, int width) {
         return switch (b) {
-            case Row r -> (hasIcon(r) ? ICON : r.scale() > 1 ? 8 * r.scale() + 3 : LINE) + r.gap();
+            case Row r -> Math.max(hasIcon(r) ? ICON : LINE, tall(Math.max(r.scale(), r.rightScale()))) + r.gap();
             case Bar r -> r.height() + r.gap();
-            case Text t -> f.split(Component.literal(t.text()), width).size() * LINE + t.gap();
+            case Text t -> f.split(Component.literal(t.text()), width / t.scale()).size() * tall(t.scale()) + t.gap();
             case Space s -> s.height();
             case Buttons s -> s.items().isEmpty() ? 0 : Draw.BUTTON_H;
             case Chart c -> c.height() + LINE + 4;
         };
+    }
+
+    private static int tall(int scale) {
+        return scale > 1 ? 8 * scale + 3 : LINE;
     }
 
     private static boolean hasIcon(Row r) {
@@ -199,9 +223,13 @@ public record Blocks(List<Entry> entries) {
                 case Bar r -> bar(g, r.parts(), x, y, x + width, r.height(), alpha, count);
                 case Text t -> {
                     int yy = y;
-                    for (FormattedCharSequence line : f.split(Component.literal(t.text()), width)) {
-                        g.text(f, line, x, yy, Draw.argb(t.color(), alpha), true);
-                        yy += LINE;
+                    for (FormattedCharSequence line : f.split(Component.literal(t.text()), width / t.scale())) {
+                        g.pose().pushMatrix();
+                        g.pose().translate(x, yy);
+                        g.pose().scale(t.scale(), t.scale());
+                        g.text(f, line, 0, 0, Draw.argb(t.color(), alpha), true);
+                        g.pose().popMatrix();
+                        yy += tall(t.scale());
                     }
                 }
                 case Space s -> { }
@@ -214,9 +242,10 @@ public record Blocks(List<Entry> entries) {
     }
 
     private static void row(GuiGraphicsExtractor g, Font f, Row r, int x, int y, int width, float alpha, float count) {
-        int text = hasIcon(r) ? y + 4 : y, room = width, k = r.scale();
+        int k = r.scale(), rk = r.rightScale(), most = Math.max(k, rk), room = width;
+        int text = hasIcon(r) ? y + 4 : y;
         int rightW = 0;
-        for (Part p : r.right()) rightW += f.width(p.shown(count));
+        for (Part p : r.right()) rightW += f.width(p.shown(count)) * rk;
         int rx = x + width - rightW;
         int cx = x;
         for (Part p : r.left()) {
@@ -228,16 +257,17 @@ public record Blocks(List<Entry> entries) {
             if (k == 1) {
                 int left = (rightW > 0 ? rx - 6 : x + room) - cx;
                 if (f.width(s) > left) s = f.plainSubstrByWidth(s, Math.max(0, left));
-                g.text(f, s, cx, text, Draw.argb(p.color(), alpha), true);
+                g.text(f, s, cx, text + 8 * (most - 1), Draw.argb(p.color(), alpha), true);
             } else {
-                Draw.big(g, f, s, cx, y, k, Style.color(p.color()), alpha);
+                Draw.big(g, f, s, cx, y + 8 * (most - k), k, Style.color(p.color()), alpha);
             }
             cx += f.width(s) * k;
         }
         for (Part p : r.right()) {
             String s = p.shown(count);
-            g.text(f, s, rx, text, Draw.argb(p.color(), alpha), true);
-            rx += f.width(s);
+            if (rk == 1) g.text(f, s, rx, text + 8 * (most - 1), Draw.argb(p.color(), alpha), true);
+            else Draw.big(g, f, s, rx, y + 8 * (most - rk), rk, Style.color(p.color()), alpha);
+            rx += f.width(s) * rk;
         }
     }
 

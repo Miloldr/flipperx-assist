@@ -1,5 +1,6 @@
 package com.flipperx.assist.config;
 
+import com.flipperx.assist.ui.Style;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -35,6 +36,7 @@ public final class ModConfig {
     public boolean tabFill = true;
     public int tabFills = 0;
     public boolean npcRoute = true;
+    public String angle;
     public boolean comebackReminders = true;
     public boolean discordStatus = true;
     public boolean discordNoticed = false;
@@ -94,6 +96,10 @@ public final class ModConfig {
         fresh.tabFillReset = true;
         fresh.highlightBlue = true;
         return fresh;
+    }
+
+    public boolean npcAngle() {
+        return angle == null ? Style.size("camera_npc") == 1 : "npc".equals(angle);
     }
 
     public synchronized void save() {

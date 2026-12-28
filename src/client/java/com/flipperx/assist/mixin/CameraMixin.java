@@ -36,7 +36,7 @@ public abstract class CameraMixin {
             setRotation(yaw, pitch);
             return Scene.walls() ? getMaxZoom(Scene.distance()) : Scene.distance();
         });
-        setRotation(Scene.yaw(), Scene.pitch());
+        setRotation(Scene.orbitYaw(), Scene.orbitPitch());
         move(-Scene.back(getMaxZoom(Scene.distance())), 0f, 0f);
         Scene.placed(position);
         setRotation(Scene.yaw() - Scene.turn(), Scene.pitch());

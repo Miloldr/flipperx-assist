@@ -36,7 +36,7 @@ public final class Style {
             Map.entry("camera_drag", new int[]{1, 0, 1}), Map.entry("camera_npc", new int[]{0, 0, 1}),
             Map.entry("npc_range", new int[]{4, 1, 8}), Map.entry("npc_look", new int[]{42, 0, 100}),
             Map.entry("npc_side", new int[]{68, -180, 180}), Map.entry("npc_distance", new int[]{35, 0, 200}),
-            Map.entry("npc_turn", new int[]{0, -90, 90}),
+            Map.entry("npc_turn", new int[]{0, -90, 90}), Map.entry("npc_pitch", new int[]{2, -30, 80}),
             Map.entry("own_name", new int[]{1, 0, 1}), Map.entry("camera_keep", new int[]{9, 3, 40}), Map.entry("turn_player", new int[]{1, 0, 1}),
             Map.entry("player_turn", new int[]{30, -180, 180}), Map.entry("hide_names", new int[]{0, 0, 1}),
             Map.entry("hide_others", new int[]{1, 0, 2}));

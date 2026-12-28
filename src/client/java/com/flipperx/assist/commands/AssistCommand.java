@@ -184,6 +184,19 @@ public final class AssistCommand {
                     AssistClient.get().showSummary();
                     return 1;
                 }))
+                .then(ClientCommands.literal("angle")
+                        .executes(ctx -> {
+                            AssistClient.get().angle(null);
+                            return 1;
+                        })
+                        .then(ClientCommands.literal("player").executes(ctx -> {
+                            AssistClient.get().angle("player");
+                            return 1;
+                        }))
+                        .then(ClientCommands.literal("npc").executes(ctx -> {
+                            AssistClient.get().angle("npc");
+                            return 1;
+                        })))
                 .then(ClientCommands.literal("settings").executes(ctx -> {
                     AssistClient.get().settings();
                     return 1;

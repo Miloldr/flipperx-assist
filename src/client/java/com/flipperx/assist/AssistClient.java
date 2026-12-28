@@ -2038,6 +2038,21 @@ public class AssistClient implements ClientModInitializer {
         }
     }
 
+    public void angle(String to) {
+        if (to != null) {
+            config.angle = to;
+            config.save();
+        }
+        boolean npc = config.npcAngle();
+        String now = to == null ? "The summary shows " : "The summary now shows ", other = "/assist angle " + (npc ? "player" : "npc");
+        MutableComponent line = Component.literal(now + (npc
+                ? "you and the NPC you're at. With no NPC near you, it shows just you." : "just you."));
+        if (to == null) line.append(" ").append(Chat.button(other, other)).append(npc ? " shows just you." : " adds the NPC you're at.");
+        else if (lastSummary != null || lastPassive != null)
+            line.append(" See it: ").append(Chat.button("/assist summary", "/assist summary"));
+        chat(line);
+    }
+
     public void openReplay(String url, String id) {
         URI uri = Hosts.parse(url);
         if (!Hosts.site(uri)) return;
@@ -2335,6 +2350,7 @@ public class AssistClient implements ClientModInitializer {
         chat("§e/assist goal 1b Hyperion §7save toward something   §e/assist goal clear §7drop it");
         chat("§e/assist finish 45min §7or §e25m §7sell everything off by then   §e/assist finish §7now");
         chat("§e/assist summary §7the last session and passive summary again");
+        chat("§e/assist angle npc §7show the NPC you're at on the summary too   §e/assist angle player §7just you");
         chat("§e/assist update §7download the latest version");
         chat("§e/assist stop §7or §e" + keyName(stopKey) + " §7pause   §e/assist logout §7unlink");
         chat("§e/assist break §7stop for now, get told when to come back");

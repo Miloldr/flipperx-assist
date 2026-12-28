@@ -1,5 +1,6 @@
 package com.flipperx.assist.ui;
 
+import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.game.Compat;
 
 import net.minecraft.client.CameraType;
@@ -40,6 +41,19 @@ public final class Scene {
 
     public static float pitch() { return pitch + dragPitch; }
 
+    public static float orbitYaw() { return orbitYaw(yaw(), pitch()); }
+
+    public static float orbitPitch() { return orbitPitch(pitch()); }
+
+    private static float orbitYaw(float y, float p) {
+        double side = Math.toRadians(turn);
+        return y - turn + (float) Math.toDegrees(Math.atan2(Math.sin(side), Math.cos(side) * Math.cos(Math.toRadians(p))));
+    }
+
+    private static float orbitPitch(float p) {
+        return (float) Math.toDegrees(Math.asin(Math.cos(Math.toRadians(turn)) * Math.sin(Math.toRadians(p))));
+    }
+
     public static boolean drags() { return on() && Style.size("camera_drag") == 1; }
 
     public static void drag(double dx, double dy, int width) {
@@ -57,7 +71,7 @@ public final class Scene {
     }
 
     public static Vec3 focus(Entity self, Vec3 at) {
-        if (!chosen) npc = Style.size("camera_npc") == 1 ? npc(self) : null;
+        if (!chosen) npc = ModConfig.get().npcAngle() ? npc(self) : null;
         return npc == null ? at : at.add(npc.position().subtract(self.position()).scale(Style.share("npc_look")));
     }
 
@@ -146,9 +160,10 @@ public final class Scene {
         yaw = front;
         pitch = base;
         if (npc != null) {
+            pitch = Style.size("npc_pitch");
             float line = toNpc() + 180f, side = Style.size("npc_side"), one = line + side, two = line - side;
             other = false;
-            yaw = score(self, one, pitch, zoom.at(one, pitch)) >= score(self, two, pitch, zoom.at(two, pitch)) ? one : two;
+            yaw = score(self, one, pitch, room(zoom, one, pitch)) >= score(self, two, pitch, room(zoom, two, pitch)) ? one : two;
             other = yaw == two;
             return;
         }
@@ -158,7 +173,7 @@ public final class Scene {
             for (int k = 0; k < SIDES; k++) {
                 int side = (k + 1) / 2 * (k % 2 == 0 ? 1 : -1);
                 float y = front + side * 360f / SIDES, p = Math.min(80f, base + tilt);
-                float far = zoom.at(y, p);
+                float far = room(zoom, y, p);
                 double score = score(self, y, p, far) - Math.abs(side) * 1.2 - tilt * 0.5;
                 if (score > best) {
                     best = score;
@@ -169,10 +184,14 @@ public final class Scene {
         }
     }
 
+    private static float room(Zoom zoom, float y, float p) {
+        return zoom.at(orbitYaw(y, p), orbitPitch(p));
+    }
+
     private static double score(Entity self, float y, float p, float far) {
         double room = Math.min(1, far / distance());
         if (far < 1.4f) return -200 + far * 10;
-        Vec3 from = eye.subtract(way(y, p).scale(far));
+        Vec3 from = eye.subtract(way(orbitYaw(y, p), orbitPitch(p)).scale(far));
         double open = (sees(self, from, y - turn, p) + sees(self, eye, y, 0) + sees(self, from, y + 14, p)) / 3;
         int near = 0;
         for (Entity e : self.level().getEntities(self, new AABB(from, eye).inflate(1.2))) if (!(e instanceof Display)) near++;

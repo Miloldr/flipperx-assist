@@ -3,7 +3,7 @@
   "id": "bzassist",
   "version": "${version}",
   "name": "Bazaar Assist",
-  "description": "Bazaar Assist for Hypixel SkyBlock. For manual use only, automation is prohibited and punishable in bazaarassist.com/terms",
+  "description": "Bazaar Assist for Hypixel SkyBlock. For manual use only, automation is prohibited and punishable in flipperx.digital/terms",
   "authors": ["Bazaar Assist"],
   "license": "ARR",
   "environment": "client",

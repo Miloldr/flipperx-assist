@@ -86,7 +86,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.gui.screens.ChatScreen;
 
 public class AssistClient implements ClientModInitializer {
-    private static final String DISCORD = "https://" + Hosts.SITE + "/invite";
 
     private volatile long tickEveryMs = 2000;
 
@@ -590,7 +589,7 @@ public class AssistClient implements ClientModInitializer {
         String now = VersionCheck.current();
         if (Updater.failure() != null) {
             chat(Component.literal("Bazaar Assist failed to update automatically, ")
-                    .append(Chat.link("[download]", VersionCheck.PAGE))
+                    .append(Chat.link("[download]", VersionCheck.page()))
                     .append(" and replace the old mod manually."));
         } else if (Updater.lateVersion() != null) {
             chat("Version " + Updater.lateVersion() + " is installed and runs the next time you start Minecraft.");
@@ -694,7 +693,7 @@ public class AssistClient implements ClientModInitializer {
         nextReminderAt = now + REMINDER_EVERY_MS;
         chat(Component.literal("Sign in for live Bazaar tips and profit history.")
                 .append(Component.literal("\nNo Microsoft sign-in or code needed.\n").withStyle(net.minecraft.ChatFormatting.GRAY))
-                .append(Chat.button("[Open bazaarassist.com]", "/assist login open"))
+                .append(Chat.button("[Open " + Hosts.home() + "]", "/assist login open"))
                 .append(" ")
                 .append(Chat.button("[Not now]", "/assist reminders later").withStyle(net.minecraft.ChatFormatting.GRAY)));
     }
@@ -2362,7 +2361,8 @@ public class AssistClient implements ClientModInitializer {
     }
 
     public void discord() {
-        chat(Component.literal("Discord: ").append(Chat.link(Chat.shortUrl(DISCORD), DISCORD)));
+        String invite = "https://" + Hosts.home() + "/invite";
+        chat(Component.literal("Discord: ").append(Chat.link(Chat.shortUrl(invite), invite)));
     }
 
     private static void chat(String text) {

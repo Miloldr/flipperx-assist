@@ -1,5 +1,7 @@
 package com.flipperx.assist.ui;
 
+import com.flipperx.assist.net.Hosts;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -96,6 +98,7 @@ public final class Style {
         tabs = own.isEmpty() ? TABS : List.copyOf(own);
         panel = order.isEmpty() ? PANEL : order;
         help = words(msg.get("help"));
+        Hosts.home(text(msg.get("site")));
         Scene.again();
     }
 

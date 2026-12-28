@@ -47,6 +47,10 @@ public class LookCheck {
         check(Style.size("panel_width") == 220 && Style.size("panel_alpha") == 30 && Style.size("big") == 5, "Sizes stay in their limits");
         check("Return".equals(Style.text("page.back", "Back")) && "x".equals(Style.text("other", "x")), "Texts replace the jar's");
         check(Style.tabs().size() == 1 && Style.panel().getFirst().equals("goal"), "Order and tabs follow the server");
+        Style.apply(json("{\"site\":\"bazaarassist.com\"}"));
+        check(Hosts.home().equals("bazaarassist.com"), "The server says which address the site is on");
+        Style.apply(json("{\"site\":\"evil.example\"}"));
+        check(Hosts.home().equals("flipperx.digital"), "Only one of our own two");
         Style.apply(new JsonObject());
         check(Style.color("good") == 0x55FF55 && Style.tabs().size() == 5 && Style.panel().size() == 5, "An empty look is the jar's own");
 

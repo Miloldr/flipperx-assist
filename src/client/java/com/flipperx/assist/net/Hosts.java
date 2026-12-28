@@ -13,7 +13,17 @@ public final class Hosts {
     private static final Set<String> LINKS = Set.of("discord.gg", "discord.com", "status." + OLD_SITE,
             "status." + SITE, "github.com", "modrinth.com");
 
+    private static volatile String home = OLD_SITE;
+
     private Hosts() {}
+
+    public static String home() {
+        return home;
+    }
+
+    public static void home(String host) {
+        home = SITE.equals(host) ? SITE : OLD_SITE;
+    }
 
     public static String api(String path) {
         return DEV ? "http://127.0.0.1:8000" + path : "https://api." + SITE + path;

@@ -171,20 +171,20 @@ public class UpdateCheck {
             server.start();
             try {
                 URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-                Updater.download(new VersionCheck.Release("0.1.19", VersionCheck.PAGE, base.resolve("/public/assistmod"),
+                Updater.download(new VersionCheck.Release("0.1.19", VersionCheck.page(), base.resolve("/public/assistmod"),
                         sha(served), served.length), dir, "bzassist/0.1.18").join();
                 check(Arrays.equals(Files.readAllBytes(dir.resolve("bazaar-assist-0.1.19.jar.pending")), served),
                         "The downloaded jar was not staged");
                 check(Updater.pendingVersion().equals("0.1.19"), "The download did not record its version");
                 check(agents.equals(List.of("bzassist/0.1.18")), "The download did not name itself: " + agents);
 
-                String bad = downloadFailure(new VersionCheck.Release("0.1.19", VersionCheck.PAGE,
+                String bad = downloadFailure(new VersionCheck.Release("0.1.19", VersionCheck.page(),
                         base.resolve("/public/assistmod"), tampered(sha(served)), served.length), dir);
                 check(bad.contains("checksum"), "A tampered download gave: " + bad);
-                String cut = downloadFailure(new VersionCheck.Release("0.1.19", VersionCheck.PAGE,
+                String cut = downloadFailure(new VersionCheck.Release("0.1.19", VersionCheck.page(),
                         base.resolve("/public/assistmod"), sha(served), served.length + 1), dir);
                 check(cut.contains("bytes"), "A short download gave: " + cut);
-                String missing = downloadFailure(new VersionCheck.Release("0.1.19", VersionCheck.PAGE,
+                String missing = downloadFailure(new VersionCheck.Release("0.1.19", VersionCheck.page(),
                         base.resolve("/missing"), sha(served), served.length), dir);
                 check(missing.contains("404"), "A missing file gave: " + missing);
                 check(Files.exists(dir.resolve("bazaar-assist-0.1.19.jar.pending")),

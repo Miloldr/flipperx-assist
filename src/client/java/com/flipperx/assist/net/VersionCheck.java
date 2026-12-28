@@ -21,7 +21,9 @@ import java.util.function.Consumer;
 public final class VersionCheck {
     private static final String ENDPOINT = Hosts.api("/public/assistmod/version");
 
-    public static final String PAGE = "https://" + Hosts.SITE + "/assistmod";
+    public static String page() {
+        return "https://" + Hosts.home() + "/assistmod";
+    }
 
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).build();
@@ -96,7 +98,7 @@ public final class VersionCheck {
         if (version == null) return null;
         String page = string(o, "url");
         long size = o.has("size") && !o.get("size").isJsonNull() ? o.get("size").getAsLong() : -1;
-        return new Release(version, page == null ? PAGE : page, sameHost(string(o, "download")),
+        return new Release(version, page == null ? page() : page, sameHost(string(o, "download")),
                 string(o, "sha256"), size);
     }
 

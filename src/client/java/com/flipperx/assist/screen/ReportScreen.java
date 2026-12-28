@@ -154,7 +154,7 @@ public final class ReportScreen extends Screen {
                 if (client != null) client.finish("", true);
                 onClose();
             });
-            case "replay" -> dialog.show("Open replay in browser?", "View this session on " + Hosts.SITE + ".",
+            case "replay" -> dialog.show("Open replay in browser?", "View this session on " + Hosts.home() + ".",
                     "This opens your default browser.", "Open replay", () -> {
                 if (client != null) client.openReplay(r.shareUrl(), r.shareId());
             });

@@ -38,7 +38,7 @@ public class SocketCheck {
             AssistState state = new AssistState();
             Queue<Runnable> callbacks = new ConcurrentLinkedQueue<>();
             AtomicInteger replies = new AtomicInteger();
-            AssistSocket socket = new AssistSocket(URI.create("ws://127.0.0.1:" + peer.server.getLocalPort()),
+            AssistSocket socket = new AssistSocket(old -> URI.create("ws://127.0.0.1:" + peer.server.getLocalPort()),
                     state, callbacks::add, message -> replies.incrementAndGet());
             for (int i = 0; i < 80; i++) { socket.connect(); Thread.sleep(2); }
             until(socket::connected);

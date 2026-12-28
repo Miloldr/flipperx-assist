@@ -2,6 +2,7 @@ package com.flipperx.assist.hud;
 
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.game.Location;
+import com.flipperx.assist.ui.Style;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -21,9 +22,6 @@ public final class ProfitPops {
     private static final float RISE = 20f;
     private static final float BIG_RISE = 26f;
     private static final long MERGE_MS = 1600;
-
-    private static final int LOSS = 0xD27C78;
-    private static final int SMALL = 0xDADADA;
 
     private record Pop(String text, double amount, float x, float y, long born, int color,
                        int scale, float rise) {
@@ -67,7 +65,7 @@ public final class ProfitPops {
                 break;
             }
         }
-        int color = profit < 0 ? LOSS : profit < 100_000 ? SMALL : AssistHud.AMBER;
+        int color = Style.color(profit < 0 ? "bad" : profit < 100_000 ? "text" : "good");
         int scale = profit >= 1_000_000 ? 2 : 1;
         POPS.add(new Pop(AssistHud.plus(profit), profit, x, y, now, color, scale,
                 scale > 1 ? BIG_RISE : profit < 0 ? RISE * 0.6f : RISE));
@@ -85,7 +83,7 @@ public final class ProfitPops {
             x = w.getGuiScaledWidth() / 2f;
             y = w.getGuiScaledHeight() / 3f;
         }
-        POPS.add(new Pop(text, 0, x, y, System.currentTimeMillis(), AssistHud.AMBER, 2, -8f));
+        POPS.add(new Pop(text, 0, x, y, System.currentTimeMillis(), Style.color("good"), 2, -8f));
     }
 
     public static void render(GuiGraphicsExtractor g) {
@@ -108,8 +106,7 @@ public final class ProfitPops {
             g.pose().translate(p.x(), p.y() - 3f - rise);
             g.pose().scale(scale, scale);
             int left = -(w + 1) / 2;
-            g.fill(left - 2, -10, left + w + 2, 1, AssistHud.argb(0x000000, 0.62f * alpha));
-            g.text(font, p.text(), left, -8, AssistHud.argb(p.color(), alpha), false);
+            g.text(font, p.text(), left, -8, AssistHud.argb(p.color(), alpha), true);
             g.pose().popMatrix();
         }
     }

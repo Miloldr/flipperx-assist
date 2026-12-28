@@ -1,0 +1,36 @@
+package com.flipperx.assist.mixin;
+
+import com.flipperx.assist.ui.Scene;
+
+import net.minecraft.client.Camera;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(Camera.class)
+public abstract class CameraMixin {
+    @Shadow private Entity entity;
+
+    @Shadow protected abstract void setRotation(float yRot, float xRot);
+
+    @Shadow protected abstract void setPosition(Vec3 pos);
+
+    @Shadow protected abstract void move(float zoom, float dy, float dx);
+
+    @Shadow private float getMaxZoom(float distance) { throw new AssertionError(); }
+
+    @Inject(method = "alignWithEntity", at = @At("TAIL"), require = 0)
+    private void bzassist$summary(float partial, CallbackInfo ci) {
+        if (!Scene.on() || entity == null) return;
+        float yaw = entity.getViewYRot(partial) + 180f;
+        setPosition(entity.getEyePosition(partial).add(0, -0.25, 0));
+        setRotation(yaw, Scene.PITCH);
+        move(-getMaxZoom(Scene.DISTANCE), 0f, 0f);
+        setRotation(yaw - Scene.turn(), Scene.PITCH);
+    }
+}

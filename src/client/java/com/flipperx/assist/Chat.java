@@ -1,5 +1,8 @@
 package com.flipperx.assist;
 
+import com.flipperx.assist.game.Commands;
+import com.flipperx.assist.net.Hosts;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
@@ -12,6 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 
 import java.net.URI;
 
@@ -54,12 +58,31 @@ public final class Chat {
                     ? connection.registryAccess().createSerializationContext(JsonOps.INSTANCE)
                     : JsonOps.INSTANCE;
             Component parsed = ComponentSerialization.CODEC.parse(ops, msg.get("component")).result().orElse(null);
-            if (parsed != null) return parsed;
+            if (parsed != null) return safe(parsed);
         }
         if (msg.has("text") && msg.get("text").isJsonPrimitive()) {
             return Component.literal(msg.get("text").getAsString());
         }
         return null;
+    }
+
+    static MutableComponent safe(Component in) {
+        MutableComponent out = MutableComponent.create(in.getContents()).setStyle(safe(in.getStyle()));
+        for (Component part : in.getSiblings()) out.append(safe(part));
+        return out;
+    }
+
+    private static Style safe(Style style) {
+        ClickEvent click = style.getClickEvent();
+        boolean ok = switch (click) {
+            case null -> true;
+            case ClickEvent.OpenUrl url -> Hosts.opens(url.uri());
+            case ClickEvent.RunCommand run -> Commands.clicks(run.command());
+            case ClickEvent.SuggestCommand suggest -> true;
+            case ClickEvent.CopyToClipboard copy -> true;
+            default -> false;
+        };
+        return ok ? style : style.withClickEvent(null);
     }
 
     public static String shortUrl(String url) {

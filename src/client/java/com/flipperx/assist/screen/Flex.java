@@ -2,14 +2,13 @@ package com.flipperx.assist.screen;
 
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.game.Compat;
-import com.flipperx.assist.hud.AssistHud;
+import com.flipperx.assist.net.Hosts;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Util;
 
 import javax.imageio.IIOImage;
@@ -19,7 +18,6 @@ import javax.imageio.ImageWriter;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -56,7 +54,7 @@ public final class Flex {
     }
 
     static boolean pressable(Offer o) {
-        if (o.id() == null) return o.url() != null;
+        if (o.id() == null) return Hosts.site(Hosts.parse(o.url()));
         return !STATUS.containsKey(o.id()) || Boolean.FALSE.equals(DONE.get(o.id()));
     }
 
@@ -67,7 +65,7 @@ public final class Flex {
     static boolean press(Offer o) {
         if (!pressable(o)) return false;
         if (o.id() == null) {
-            if (o.url() != null) Compat.openUri(URI.create(o.url()));
+            Compat.openUri(Hosts.parse(o.url()));
             return false;
         }
         DONE.remove(o.id());
@@ -175,16 +173,6 @@ public final class Flex {
                 } catch (Throwable ignored) {
                 }
             }
-        }
-    }
-
-    static void closeX(GuiGraphicsExtractor g, int x0, int y0, int size, boolean hover, float a) {
-        if (hover) g.fill(x0, y0, x0 + size, y0 + size, AssistHud.argb(0x3A1716, a));
-        int red = AssistHud.argb(hover ? 0xFF5F5A : AssistHud.WARN, a);
-        int inset = 3, n = size - inset * 2;
-        for (int i = 0; i < n; i++) {
-            g.fill(x0 + inset + i, y0 + inset + i, x0 + inset + i + 2, y0 + inset + i + 1, red);
-            g.fill(x0 + inset + n - 2 - i, y0 + inset + i, x0 + inset + n - i, y0 + inset + i + 1, red);
         }
     }
 

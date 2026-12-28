@@ -40,6 +40,10 @@ public final class Compat {
                     MethodType.methodType(PlayerTabOverlay.class)));
     private static final MethodHandle IS_HIDDEN = HUD == null ? null
             : find(() -> LOOKUP.findVirtual(HUD.type().returnType(), "isHidden", MethodType.methodType(boolean.class)));
+    private static final MethodHandle TOGGLE_HUD = HUD == null ? null
+            : find(() -> LOOKUP.findVirtual(HUD.type().returnType(), "toggle", MethodType.methodType(void.class)));
+    private static final MethodHandle SET_HIDE_GUI = IS_HIDDEN != null ? null
+            : find(() -> LOOKUP.findSetter(Options.class, "hideGui", boolean.class));
     private static final MethodHandle HIDE_GUI = IS_HIDDEN != null ? null
             : find(() -> LOOKUP.findGetter(Options.class, "hideGui", boolean.class));
 
@@ -200,6 +204,19 @@ public final class Compat {
             return (PlayerTabOverlay) GET_TAB_LIST.invoke(owner);
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    public static void hideHud(boolean hide) {
+        try {
+            if (TOGGLE_HUD != null) {
+                Object owner = hud();
+                if (owner != null && hudHidden() != hide) TOGGLE_HUD.invoke(owner);
+                return;
+            }
+            Options options = Minecraft.getInstance().options;
+            if (SET_HIDE_GUI != null && options != null) SET_HIDE_GUI.invoke(options, hide);
+        } catch (Throwable ignored) {
         }
     }
 

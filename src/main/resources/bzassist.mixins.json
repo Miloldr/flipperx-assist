@@ -5,6 +5,7 @@
   "plugin": "com.flipperx.assist.MixinPlugin",
   "compatibilityLevel": "JAVA_${java_version}",
   "client": [
+    "CameraMixin",
     "ChatScreenMixin",
     "CommandSuggestionsMixin",
     "MenuPacketMixin",

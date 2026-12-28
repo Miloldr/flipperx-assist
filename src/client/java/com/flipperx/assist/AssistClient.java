@@ -3,6 +3,7 @@ package com.flipperx.assist;
 import com.flipperx.assist.commands.AssistCommand;
 import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.game.ChatHide;
+import com.flipperx.assist.game.Commands;
 import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.game.Locks;
@@ -16,6 +17,7 @@ import com.flipperx.assist.hud.GhostText;
 import com.flipperx.assist.hud.ProfitPops;
 import com.flipperx.assist.mixin.SignEditScreenAccessor;
 import com.flipperx.assist.net.AssistSocket;
+import com.flipperx.assist.net.Hosts;
 import com.flipperx.assist.net.Tpm;
 import com.flipperx.assist.net.DiscordPresence;
 import com.flipperx.assist.net.Lag;
@@ -25,11 +27,10 @@ import com.flipperx.assist.net.VersionCheck;
 import com.flipperx.assist.port.Port;
 import com.flipperx.assist.screen.Flex;
 import com.flipperx.assist.screen.SettingsScreen;
+import com.flipperx.assist.ui.Style;
 import com.flipperx.assist.screen.HeldMenu;
-import com.flipperx.assist.screen.Summary;
-import com.flipperx.assist.screen.PassiveScreen;
-import com.flipperx.assist.screen.PassiveSummary;
-import com.flipperx.assist.screen.SummaryScreen;
+import com.flipperx.assist.screen.Report;
+import com.flipperx.assist.screen.ReportScreen;
 import com.flipperx.assist.update.Updater;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -85,10 +86,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.gui.screens.ChatScreen;
 
 public class AssistClient implements ClientModInitializer {
-    private static final String ENDPOINT = System.getProperty("bzassist.dev") != null
-            ? "ws://127.0.0.1:8000/ws/assist"
-            : "wss://bot.flipperx.digital/ws/assist";
-    private static final String DISCORD = "https://flipperx.digital/invite";
+    private static final String DISCORD = "https://" + Hosts.SITE + "/invite";
 
     private volatile long tickEveryMs = 2000;
 
@@ -213,11 +211,11 @@ public class AssistClient implements ClientModInitializer {
     private long greetAt;
     private static final long GREET_AFTER_MS = 3_000;
     private static final long GREET_WAIT_MS = 10_000;
-    private Summary lastSummary;
+    private Report lastSummary;
     private long summaryOpenUntil;
     private long summaryAt;
     private int summaryReopens;
-    private PassiveSummary lastPassive;
+    private Report lastPassive;
     private long passiveOpenUntil;
     private long passiveAt;
     private int passiveReopens;
@@ -321,7 +319,7 @@ public class AssistClient implements ClientModInitializer {
     public void onInitializeClient() {
         instance = this;
         config = ModConfig.get();
-        socket = new AssistSocket(URI.create(ENDPOINT), STATE, Minecraft.getInstance()::execute, this::onMessage);
+        socket = new AssistSocket(Hosts::socket, STATE, Minecraft.getInstance()::execute, this::onMessage);
         tpm = new Tpm(socket);
 
         KeyMapping.Category category = KeyMapping.Category.register(
@@ -692,7 +690,7 @@ public class AssistClient implements ClientModInitializer {
         nextReminderAt = now + REMINDER_EVERY_MS;
         chat(Component.literal("Sign in for live Bazaar tips and profit history.")
                 .append(Component.literal("\nNo Microsoft sign-in or code needed.\n").withStyle(net.minecraft.ChatFormatting.GRAY))
-                .append(Chat.button("[Open flipperx.digital]", "/flipperx login open"))
+                .append(Chat.button("[Open bazaarassist.com]", "/flipperx login open"))
                 .append(" ")
                 .append(Chat.button("[Not now]", "/flipperx reminders later").withStyle(net.minecraft.ChatFormatting.GRAY)));
     }
@@ -733,7 +731,7 @@ public class AssistClient implements ClientModInitializer {
     private void sendStepCommand(Minecraft client) {
         if (!autocommandOn() || client.player == null || GameUtil.currentScreen() != null) return;
         AssistState.Step step = STATE.step();
-        if (!STATE.running() || !STATE.current() || !step.isCommand() || step.text().isEmpty()) return;
+        if (!STATE.running() || !STATE.current() || !step.isCommand() || !Commands.sends(step.text())) return;
         long now = System.currentTimeMillis();
         if (step.text().equals(sentCommand) && now - sentCommandAt < RESEND_AFTER_MS) return;
         sentCommand = step.text();
@@ -1245,7 +1243,7 @@ public class AssistClient implements ClientModInitializer {
         }
         if (now - summaryAt < SUMMARY_SETTLE_MS || GameUtil.currentScreen() != null) return false;
         summaryOpenUntil = 0;
-        Compat.setScreen(new SummaryScreen(lastSummary));
+        Compat.setScreen(new ReportScreen(lastSummary));
         return true;
     }
 
@@ -1258,7 +1256,7 @@ public class AssistClient implements ClientModInitializer {
         }
         if (now - passiveAt < SUMMARY_SETTLE_MS || GameUtil.currentScreen() != null) return false;
         passiveOpenUntil = 0;
-        Compat.setScreen(new PassiveScreen(lastPassive));
+        Compat.setScreen(new ReportScreen(lastPassive));
         return true;
     }
 
@@ -1585,15 +1583,14 @@ public class AssistClient implements ClientModInitializer {
                 if (pendingLinkUuid == null || !pendingLinkUuid.equals(currentUuid())) return;
                 boolean open = System.currentTimeMillis() < openLoginUntil;
                 openLoginUntil = 0;
-                URI uri = URI.create(url);
-                boolean trusted = "https".equals(uri.getScheme()) && "flipperx.digital".equals(uri.getRawAuthority())
-                        && "/assist/link".equals(uri.getRawPath());
-                if (!trusted && System.getProperty("bzassist.dev") == null) {
+                URI uri = Hosts.parse(url);
+                boolean trusted = Hosts.login(uri);
+                if (uri == null || !trusted && !Hosts.DEV) {
                     chat("Couldn't open the FlipperX link. Run /flipperx login to retry.");
                     return;
                 }
                 if (open && trusted && Compat.openUri(uri)) {
-                    chat("Confirm your Minecraft name on flipperx.digital.");
+                    chat("Confirm your Minecraft name on " + uri.getHost() + ".");
                 } else {
                     chat(Chat.link("[Open " + uri.getHost() + "]", url));
                 }
@@ -1735,7 +1732,7 @@ public class AssistClient implements ClientModInitializer {
                 }
             }
             case "summary" -> {
-                lastSummary = Summary.from(msg);
+                lastSummary = Report.from(msg, false);
                 summaryAt = System.currentTimeMillis();
                 summaryReopens = 0;
                 summaryOpenUntil = summaryAt + SUMMARY_WAIT_MS;
@@ -1745,11 +1742,11 @@ public class AssistClient implements ClientModInitializer {
                     msg.has("ok") && msg.get("ok").getAsBoolean(),
                     msg.has("text") ? msg.get("text").getAsString() : null);
             case "passive_reminder" -> {
-                if (GameUtil.currentScreen() instanceof PassiveScreen screen)
-                    screen.reminder(PassiveSummary.Reminder.from(msg));
+                if (GameUtil.currentScreen() instanceof ReportScreen screen)
+                    screen.reminder(Report.Reminder.from(msg));
             }
             case "passive_summary" -> {
-                lastPassive = PassiveSummary.from(msg);
+                lastPassive = Report.from(msg, true);
                 passiveAt = System.currentTimeMillis();
                 passiveReopens = 0;
                 passiveOpenUntil = passiveAt + SUMMARY_WAIT_MS;
@@ -1765,6 +1762,7 @@ public class AssistClient implements ClientModInitializer {
                 Component line = Chat.fromServer(msg);
                 if (line != null) raw(line);
             }
+            case "look" -> Style.apply(msg);
             case "toast" -> toast(msg);
             case "sound" -> sound(msg);
             case "helpers" -> helpers(msg);
@@ -2005,9 +2003,11 @@ public class AssistClient implements ClientModInitializer {
     }
 
     public void openReplay(String url, String id) {
+        URI uri = Hosts.parse(url);
+        if (!Hosts.site(uri)) return;
         boolean opened;
         try {
-            opened = Compat.openUri(URI.create(url));
+            opened = Compat.openUri(uri);
         } catch (RuntimeException e) {
             opened = false;
         }

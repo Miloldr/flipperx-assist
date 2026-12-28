@@ -121,6 +121,13 @@ tasks.register('hudCheck', JavaExec) {
 }
 tasks.named('check') { dependsOn 'hudCheck' }
 
+tasks.register('lookCheck', JavaExec) {
+    dependsOn checkClasses
+    classpath = sourceSets.check.runtimeClasspath
+    mainClass = 'LookCheck'
+}
+tasks.named('check') { dependsOn 'lookCheck' }
+
 tasks.register('updateCheck', JavaExec) {
     dependsOn checkClasses
     classpath = sourceSets.check.runtimeClasspath

@@ -2,6 +2,7 @@ package com.flipperx.assist.hud;
 
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.AssistState;
+import com.flipperx.assist.AssistState.Cue;
 import com.flipperx.assist.AssistState.Step;
 import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.game.Compat;
@@ -9,12 +10,15 @@ import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.game.Misclick;
 import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
+import com.flipperx.assist.ui.Draw;
+import com.flipperx.assist.ui.Style;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
@@ -25,12 +29,11 @@ import java.util.List;
 public final class AssistHud {
     private AssistHud() {}
 
-    private static final int PAD = 6;
+    private static final int PAD = 7;
     private static final int LINE = 11;
-    private static final int MAX_WIDTH = 202;
-    private static final int GOAL_BAR = 4;
-    private static final int LIMIT_BAR = 3;
-    private static final int ROW_GAP = 6;
+    private static final int TOP = 8;
+    private static final int NARROW = 140;
+    private static final int EDGE_BAR = 3;
     private static final int MIN_WIDTH = 100;
     private static final int TEXT_GAP = 8;
     private static final int MENU_W = 176;
@@ -38,22 +41,11 @@ public final class AssistHud {
     private static final int GAP = 6;
     private static final int TOP_Y = 8;
 
-    private static final int BG = 0x131416;
-    private static final float BG_ALPHA = 0xF8 / 255f;
-    public static final int BORDER = 0x37393B;
-    public static final int AMBER = 0xE8A33D;
-    public static final int TEXT = 0xE8E8E8;
-    public static final int DIM = 0xB4B5B9;
-    public static final int WARN = 0xD9534F;
-    private static final int TRACK = 0x2A2A2A;
-    private static final int LIGHT = mix(TRACK, AMBER, 0.42f);
-
     private static final float STEP_FADE_MS = 100f;
     private static final float STEP_DIM = 0.4f;
     private static final float NOTICE_FADE_MS = 400f;
     private static final float GOAL_TAU_MS = 220f;
     private static final float COUNT_MS = 650f;
-    private static final float GLOW_MS = 1100f;
     private static final float DELTA_MS = 2200f;
 
     private static final SlotHighlight HIGHLIGHT = new SlotHighlight();
@@ -71,14 +63,17 @@ public final class AssistHud {
 
     private static long lastFrameNs;
     private static double shownProfit = Double.NaN, countFrom, countTo;
-    private static long countAt, glowAt;
-    private static float goalShown = -1f;
-    private static float finishSolid = -1f, finishLight = -1f;
-    private static float limitShown = -1f;
+    private static long countAt;
+    private static float barSolid = -1f, barLight = -1f;
+    private static String barOf = "";
     private static double delta;
     private static long deltaAt;
 
-    private record Line(FormattedCharSequence text, int color) {}
+    private record Line(FormattedCharSequence text, String color, boolean step, boolean notice) {}
+
+    private record Text(FormattedCharSequence text, int x, int y, String color) {}
+
+    private record Head(String text, String aside, boolean icon) {}
 
     static Step shown(AssistState state) {
         return state.running() && state.slow() ? SLOW : state.step();
@@ -90,23 +85,38 @@ public final class AssistHud {
         return STEP_DIM + (1f - STEP_DIM) * remaining * remaining;
     }
 
+    static Head head(Step step, boolean menu, String key) {
+        String item = step.itemName();
+        boolean named = item != null && !item.isBlank();
+        Cue cue = step.cue();
+        if (menu && !cue.menu().isBlank()) return new Head(cue.menu(), "", named);
+        if (!menu && !cue.world().isBlank()) return new Head(cue.world(), step.isCommand() ? pressKey(key) : "", false);
+        if (menu && named && (step.isClick() || step.isSign())) return new Head(item, "", true);
+        if (step.isCommand() && !step.fill()) return new Head("/" + step.text(), pressKey(key), false);
+        if (step.isCommand()) return new Head(step.label(), pressKey(key), named);
+        if (step.isSign() && step.label().isEmpty()) return new Head("Type " + step.text(), "", false);
+        String label = step.label();
+        if (label.isEmpty()) label = "done".equals(step.kind()) ? "Nothing to do right now" : "One moment";
+        return new Head(label, "", menu && named);
+    }
+
+    private static String pressKey(String key) {
+        return key == null ? "" : Style.text("panel.press", "or press {key}").replace("{key}", key);
+    }
+
     public static void render(GuiGraphicsExtractor g, AssistState state) {
         Minecraft mc = Minecraft.getInstance();
-        if (Compat.hudHidden() || !Location.skyBlock()) {
+        boolean running = state.running();
+        if (Compat.hudHidden() || !Location.skyBlock() || !running && !state.resumePending()) {
             drawnHeight = 0;
             moneyX = goalX = Float.NaN;
+            if (running) lastFrameNs = System.nanoTime();
             return;
         }
         long nowNs = System.nanoTime();
         float dt = lastFrameNs == 0 ? 0f : Math.min(100f, (nowNs - lastFrameNs) / 1_000_000f);
         lastFrameNs = nowNs;
         long now = System.currentTimeMillis();
-        boolean running = state.running();
-        if (!running && !state.resumePending()) {
-            drawnHeight = 0;
-            moneyX = goalX = Float.NaN;
-            return;
-        }
 
         if (running) AssistClient.stepDrawn(state.step().label());
         ModConfig cfg = ModConfig.get();
@@ -126,220 +136,144 @@ public final class AssistHud {
                 beside = true;
             }
         }
-        int width = beside ? room : full;
-        int inner = width - PAD * 2;
+        int width = beside ? room : full, inner = width - PAD * 2, right = width - PAD;
+        boolean narrow = width < NARROW;
+        Font font = mc.font;
         Step step = shown(state);
-
-        // Keep the same line wrapping and icon space until the next real step.
         long dimSince = running && step != SLOW ? state.dimSince() : 0;
         float stepAlpha = stepAlpha(dimSince, now);
-        String title = running ? headline(step) : "Bazaar Assist";
-        String detail = running ? detail(step) : null;
-        String hint = running ? step.hint() : state.status();
-        boolean iconSpace = running && step.itemId() != null;
-        boolean compact = !cfg.fullHud && running;
-        List<Line> titles = new ArrayList<>();
-        int titleWidth = inner - (iconSpace ? 20 : 0);
-        String wait = running ? step.countdown(dimSince == 0 ? now : dimSince) : "";
-        if (!wait.isEmpty() || (running && !step.cue().button().isBlank())) {
-            addLines(titles, wait.isEmpty() ? step.cue().button() : wait, titleWidth,
-                    !wait.isEmpty() ? AMBER : "right".equals(step.click()) ? mix(titleColor(step, cfg), 0xFFFFFF, .35f) : 0x81BFFF);
-            addLines(titles, step.cue().action().isBlank() ? title : step.cue().action(), titleWidth, TEXT);
-        } else {
-            addLines(titles, title, titleWidth, running ? titleColor(step, cfg) : AMBER);
-        }
-        List<Line> lines = new ArrayList<>();
-        addLines(lines, running && !step.cue().detail().isBlank() ? step.cue().detail() : detail, inner, TEXT);
-        if (running && state.showTarget() && !step.cue().blocked().isBlank() && Misclick.blocked(step)) {
-            addLines(lines, step.cue().blocked(), inner, 0xFF9284);
-        } else {
-            addLines(lines, hint, inner, DIM);
-        }
-        String notice = state.notice();
-        int noticeStart = lines.size();
-        addLines(lines, notice, inner, AMBER);
-        int noticeEnd = lines.size();
+
+        AssistClient client = AssistClient.get();
+        Head head = running ? head(step, GameUtil.shownScreen() instanceof AbstractContainerScreen<?>
+                || GameUtil.shownScreen() instanceof AbstractSignEditScreen, client == null ? null : client.autocommandKey())
+                : new Head("Bazaar Assist", "", false);
+        boolean icon = head.icon() && step.itemId() != null;
+        int indent = icon ? 21 : 0;
+        List<FormattedCharSequence> title = font.split(Component.literal(head.text()), inner - indent);
+        int asideAt = font.width(head.text() + " ");
+        boolean asideFits = title.size() == 1 && asideAt + font.width(head.aside()) <= inner - indent;
+
+        List<Line> notes = new ArrayList<>();
+        if (!head.aside().isEmpty() && !asideFits) add(notes, font, head.aside(), inner, "dim", true, false);
+        boolean blocked = running && state.showTarget() && !step.cue().blocked().isBlank() && Misclick.blocked(step);
+        if (blocked) add(notes, font, step.cue().blocked(), inner, "bad", true, false);
+        else add(notes, font, running ? step.hint() : state.status(), inner, "dim", true, false);
+        add(notes, font, state.notice(), inner, "warn", false, true);
         var incident = state.incident();
-        if (incident != null) {
-            addLines(lines, incident.label() + ": " + incident.text(), inner,
-                    "downtime".equals(incident.severity()) ? WARN : AMBER);
-        }
-        if (state.linked()) addLines(lines, state.cookieWarning(), inner, WARN);
+        if (incident != null) add(notes, font, incident.label() + ": " + incident.text(), inner,
+                "downtime".equals(incident.severity()) ? "bad" : "warn", false, false);
+        if (state.linked()) add(notes, font, state.cookieWarning(), inner, "bad", false, false);
 
-        boolean money = state.resumePending() || (state.linked() && (state.profit() != 0 || running));
-        AssistState.Goal goal = state.linked() && !compact ? state.goal() : null;
-        AssistState.Limit limit = state.linked() ? state.limit() : null;
-        if (limit == null) limitShown = -1f;
+        int y = TOP + title.size() * LINE + (icon && title.size() == 1 && !notes.isEmpty() ? 2 : 0) + notes.size() * LINE + 5;
+        boolean money = state.resumePending() || state.linked();
+        List<Text> texts = new ArrayList<>();
+        int moneyTop = y;
+        AssistState.Goal goal = state.linked() ? state.goal() : null;
         AssistState.Finish finish = state.linked() && running ? state.finish() : null;
-        if (finish == null) finishSolid = finishLight = -1f;
-        List<AssistState.Row> rows = state.linked() ? state.rows() : List.of();
-        int bars = (finish != null ? 1 : 0) + (limit != null ? 1 : 0) + (goal != null ? 1 : 0);
-
-        Font font = mc.font;
-        String runText = money ? runLeft(state) : "";
-        int profitWidth = font.width("Profit " + compact(state.profit()));
-        boolean runInline = !runText.isEmpty() && profitWidth + font.width(" " + runText) <= inner;
-        int runLines = !runText.isEmpty() && !runInline ? 1 : 0;
-        List<FormattedCharSequence> moneySpill = money
-                ? spill(font, runInline ? profitWidth + font.width(" " + runText) : profitWidth,
-                        moneyRight(state), inner) : List.of();
-        List<List<FormattedCharSequence>> rowSpills = new ArrayList<>();
-        for (AssistState.Row row : rows) {
-            if (row.right().isEmpty() && !row.label().isEmpty()) {
-                rowSpills.add(spill(font, font.width(row.label()), row.value(), inner));
-            } else {
-                rowSpills.add(spill(font, rowLeftWidth(font, row), row.right(), inner));
+        for (String part : Style.panel()) {
+            switch (part) {
+                case "money" -> {
+                    if (!money) continue;
+                    moneyTop = y;
+                    y += narrow ? 20 + LINE : 24;
+                }
+                case "cells" -> { if (state.linked()) y = cells(font, texts, state.cells(), inner, right, y); }
+                case "finish" -> { if (finish != null) y = pair(font, texts, finish.label(), finish.right(), inner, right, y + 3); }
+                case "goal" -> { if (goal != null) y = pair(font, texts, goalName(goal), goalRight(goal), inner, right, y + 3); }
+                default -> { }
             }
         }
-        List<FormattedCharSequence> finishSpill = finish != null
-                ? spill(font, font.width(finish.label()), finish.right(), inner) : List.of();
-        List<FormattedCharSequence> limitSpill = limit != null
-                ? spill(font, font.width(LIMIT_LABEL), limitRight(limit), inner) : List.of();
-        List<FormattedCharSequence> goalSpill = goal != null
-                ? spill(font, font.width(goalName(goal)), goalRight(goal), inner) : List.of();
-        int spilled = moneySpill.size() + runLines + finishSpill.size() + limitSpill.size() + goalSpill.size();
-        for (List<FormattedCharSequence> r : rowSpills) spilled += r.size();
+        boolean bar = finish != null || goal != null;
+        int height = y + (bar ? 5 : 3);
 
-        // A right click or countdown adds a line. Keep the item and figures aligned
-        // when the next item action fits on a single line.
-        int titleHeight = Math.max(iconSpace ? 2 : 1, titles.size()) * LINE + 4;
-        int footHeight = (money ? LINE : 0) + rows.size() * LINE + (finish != null ? LINE + GOAL_BAR : 0)
-                + (limit != null ? LINE + LIMIT_BAR : 0) + (goal != null ? LINE + GOAL_BAR : 0)
-                + Math.max(0, bars - 1) * ROW_GAP + spilled * LINE;
-        int targetHeight = PAD * 2 + titleHeight + lines.size() * LINE + (footHeight > 0 ? 11 : 0) + footHeight;
-
-        int[] anchor = anchor(g, cfg, manual, width, targetHeight, beside, s);
-        int gx = Math.round(anchor[0] * s), gy = Math.round(anchor[1] * s), height = targetHeight;
+        int[] anchor = anchor(g, cfg, manual, width, height, beside, s);
+        int gx = Math.round(anchor[0] * s), gy = Math.round(anchor[1] * s);
         drawnX = gx; drawnY = gy; drawnScale = s;
         drawnWidth = (int) Math.ceil(width * s);
         drawnHeight = (int) Math.ceil(height * s);
         drawnScreen = GameUtil.shownScreen();
+        moneyX = goalX = Float.NaN;
         g.pose().pushMatrix();
         g.pose().translate(gx, gy);
         g.pose().scale(s, s);
-        int x = 0, y = 0;
+        Draw.panel(g, 0, 0, width, height, 1f);
 
-        g.fill(x, y, x + width, y + height, argb(BG, BG_ALPHA));
-        int border = argb(BORDER, 1f);
-        g.fill(x, y, x + width, y + 1, border);
-        g.fill(x, y + height - 1, x + width, y + height, border);
-        g.fill(x, y, x + 1, y + height, border);
-        g.fill(x + width - 1, y, x + width, y + height, border);
-
-        g.enableScissor(x, y, x + width, y + height);
-        if (iconSpace) {
-            int ix = x + PAD, iy = y + PAD;
-            // Native item models don't accept an alpha tint. Blend both icon types into the panel.
-            if (ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), ix, iy, 0xFFFFFFFF) && stepAlpha < 1f) {
-                g.fill(ix, iy, ix + 16, iy + 16, argb(BG, 1f - stepAlpha));
-            }
+        if (icon && ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), PAD, TOP - 4, 0xFFFFFFFF) && stepAlpha < 1f) {
+            g.nextStratum();
+            g.fill(PAD, TOP - 4, PAD + 16, TOP + 12, Draw.argb("panel", 1f - stepAlpha));
         }
-        int textX = x + PAD + (iconSpace ? 20 : 0);
-        int cursor = y + PAD + (iconSpace && titles.size() == 1 ? 4 : 0);
-        for (Line line : titles) {
-            g.text(mc.font, line.text(), textX, cursor, argb(line.color(), stepAlpha), false);
+        int cursor = TOP;
+        for (FormattedCharSequence line : title) {
+            g.text(font, line, PAD + indent, cursor, Draw.argb("text", stepAlpha), true);
             cursor += LINE;
         }
-        cursor = y + PAD + titleHeight;
-        for (int i = 0; i < lines.size(); i++) {
-            Line line = lines.get(i);
-            float alpha = i < noticeStart ? stepAlpha : 1f;
-            if (i >= noticeStart && i < noticeEnd) alpha *= noticeAlpha(state, now);
-            g.text(mc.font, line.text(), x + PAD, cursor, argb(line.color(), alpha), false);
+        if (asideFits && !head.aside().isEmpty())
+            g.text(font, head.aside(), PAD + indent + asideAt, TOP, Draw.argb("dim", stepAlpha), true);
+        if (icon && title.size() == 1) cursor += 2;
+        for (Line line : notes) {
+            float alpha = line.step() ? stepAlpha : line.notice() ? noticeAlpha(state, now) : 1f;
+            g.text(font, line.text(), PAD, cursor, Draw.argb(line.color(), alpha), true);
             cursor += LINE;
         }
-        if (footHeight > 0) {
-            g.fill(x + PAD, cursor + 4, x + width - PAD, cursor + 5, border);
-            cursor += 11;
-        }
-        moneyX = goalX = Float.NaN;
-        if (money) {
-            drawMoney(g, font, state, x + PAD, x + width - PAD, cursor, now, moneySpill, runText, runInline);
-            cursor += LINE * (1 + runLines + moneySpill.size());
-        }
-        for (int i = 0; i < rows.size(); i++) {
-            drawRow(g, font, rows.get(i), x + PAD, x + width - PAD, cursor, rowSpills.get(i));
-            cursor += LINE * (1 + rowSpills.get(i).size());
-        }
-        boolean barAbove = false;
-        if (finish != null) {
-            drawFinish(g, font, finish, x + PAD, x + width - PAD, cursor, dt, finishSpill);
-            cursor += LINE * (1 + finishSpill.size()) + GOAL_BAR;
-            barAbove = true;
-        }
-        if (limit != null) {
-            if (barAbove) cursor += ROW_GAP;
-            drawLimit(g, font, limit, x + PAD, x + width - PAD, cursor, dt, limitSpill);
-            cursor += LINE * (1 + limitSpill.size()) + LIMIT_BAR;
-            barAbove = true;
-        }
-        if (goal != null) {
-            if (barAbove) cursor += ROW_GAP;
-            drawGoal(g, font, goal, x + PAD, x + width - PAD, cursor, dt, goalSpill);
-        }
-        g.disableScissor();
+        if (money && Style.panel().contains("money")) drawMoney(g, font, state, right, moneyTop, now, narrow);
+        for (Text t : texts) g.text(font, t.text(), t.x(), t.y(), Draw.argb(t.color(), 1f), true);
+        if (bar) drawBar(g, finish, goal, width, height, dt);
         g.pose().popMatrix();
     }
 
-    private static final String LIMIT_LABEL = "Daily limit";
-
-    private static List<FormattedCharSequence> spill(Font font, int leftWidth, String right, int inner) {
-        if (right == null || right.isEmpty() || leftWidth + TEXT_GAP + font.width(right) <= inner) return List.of();
-        return font.split(Component.literal(right), inner);
+    private static void add(List<Line> out, Font font, String text, int width, String color, boolean step, boolean notice) {
+        if (text == null || text.isBlank()) return;
+        for (FormattedCharSequence line : font.split(Component.literal(text), width)) out.add(new Line(line, color, step, notice));
     }
 
-    private static int drawRight(GuiGraphicsExtractor g, Font font, String text, List<FormattedCharSequence> spill,
-                                 int left, int right, int top) {
-        if (spill.isEmpty()) {
-            if (!text.isEmpty()) g.text(font, text, right - font.width(text), top, argb(DIM, 1f), false);
-            return top + LINE;
-        }
-        int y = top + LINE;
-        for (FormattedCharSequence line : spill) {
-            g.text(font, line, left, y, argb(DIM, 1f), false);
-            y += LINE;
+    private static int cells(Font font, List<Text> out, List<AssistState.Cell> cells, int inner, int right, int y) {
+        for (int i = 0; i < cells.size(); i++) {
+            AssistState.Cell a = cells.get(i), b = i + 1 < cells.size() ? cells.get(i + 1) : null;
+            if (b != null && font.width(a.text()) + TEXT_GAP + font.width(b.text()) <= inner) {
+                out.add(new Text(Component.literal(a.text()).getVisualOrderText(), PAD, y, a.color()));
+                out.add(new Text(Component.literal(b.text()).getVisualOrderText(), right - font.width(b.text()), y, b.color()));
+                y += LINE;
+                i++;
+                continue;
+            }
+            for (FormattedCharSequence line : font.split(Component.literal(a.text()), inner)) {
+                out.add(new Text(line, PAD, y, a.color()));
+                y += LINE;
+            }
         }
         return y;
     }
 
-    private static String moneyRight(AssistState state) {
-        Double rate = state.profitPerHour();
-        if (rate != null) return compact(rate) + "/h";
-        return runLeft(state).isEmpty() ? "this session" : "";
-    }
-
-    private static String runLeft(AssistState state) {
-        AssistState.RunTime run = state.runTime();
-        if (run == null || run.left().isEmpty()) return "";
-        String time = duration(run.secondsAt(System.currentTimeMillis()) / 3600.0).replace(' ', '\u00a0');
-        return run.left().replace("{time}", time);
-    }
-
-    private static int rowLeftWidth(Font font, AssistState.Row row) {
-        return font.width(row.label().isEmpty() ? "" : row.label() + " ") + font.width(row.value());
-    }
-
-    private static String limitRight(AssistState.Limit limit) {
-        if (!ModConfig.get().fullHud) return "~" + compact(limit.left()) + " left";
-        return limit.hoursLeft() != null
-                ? compact(limit.left()) + " left, out in about " + duration(limit.hoursLeft())
-                : "about " + compact(limit.left()) + " left";
+    private static int pair(Font font, List<Text> out, String left, String value, int inner, int right, int y) {
+        boolean one = font.width(left) + TEXT_GAP + font.width(value) <= inner;
+        if (one) out.add(new Text(Component.literal(value).getVisualOrderText(), right - font.width(value), y, "dim"));
+        for (FormattedCharSequence line : font.split(Component.literal(left), inner)) {
+            out.add(new Text(line, PAD, y, "text"));
+            y += LINE;
+        }
+        if (!one) for (FormattedCharSequence line : font.split(Component.literal(value), inner)) {
+            out.add(new Text(line, PAD, y, "dim"));
+            y += LINE;
+        }
+        return y;
     }
 
     private static String goalName(AssistState.Goal goal) {
         return goal.label() == null || goal.label().isBlank() ? compact(goal.target()) : goal.label();
     }
 
-    private static String goalRight(AssistState.Goal goal) {
-        float frac = goal.target() > 0 ? (float) Math.clamp(goal.progress() / goal.target(), 0.0, 1.0) : 0f;
-        int pct = (int) Math.floor(frac * 100);
-        return frac >= 1f ? "reached" : pct + "%" + (goal.etaHours() != null
-                ? ", about " + hours(goal.etaHours()) + " left" : "");
+    private static float share(AssistState.Goal goal) {
+        return goal.target() > 0 ? (float) Math.clamp(goal.progress() / goal.target(), 0.0, 1.0) : 0f;
     }
 
-    private static void drawMoney(GuiGraphicsExtractor g, Font font, AssistState state, int left, int right,
-                                  int top, long now, List<FormattedCharSequence> spill, String runText,
-                                  boolean runInline) {
+    private static String goalRight(AssistState.Goal goal) {
+        float share = share(goal);
+        if (share >= 1f) return "reached";
+        return (int) Math.floor(share * 100) + "%" + (goal.etaHours() != null ? ", about " + hours(goal.etaHours()) + " left" : "");
+    }
+
+    private static void drawMoney(GuiGraphicsExtractor g, Font font, AssistState state, int right, int top, long now,
+                                  boolean narrow) {
         double target = state.profit();
         if (Double.isNaN(shownProfit)) {
             shownProfit = countFrom = countTo = target;
@@ -347,136 +281,73 @@ public final class AssistHud {
             countFrom = shownProfit;
             countTo = target;
             countAt = now;
-            if (target > countFrom) glowAt = now;
         }
         float t = ModConfig.get().reducedMotion ? 1f : Math.min(1f, (now - countAt) / COUNT_MS);
         shownProfit = countFrom + (countTo - countFrom) * easeOut3(t);
-        float glow = glowAt == 0 ? 0f : 1f - Math.min(1f, (now - glowAt) / GLOW_MS);
 
-        String label = "Profit ";
-        g.text(font, label, left, top, argb(DIM, 1f), false);
-        int lw = font.width(label);
-        String value = compact(shownProfit);
-        g.text(font, value, left + lw, top, argb(mix(TEXT, AMBER, glow), 1f), false);
-        int vw = font.width(value);
-        moneyX = left + lw + vw / 2f;
+        String value = plus(shownProfit);
+        int scale = Style.size("panel_big"), rgb = Style.color(shownProfit < 0 ? "bad" : "good");
+        while (scale > 1 && font.width(value) * scale > right - PAD) scale--;
+        Draw.big(g, font, value, PAD, top, scale, rgb, 1f);
+        int end = PAD + font.width(value) * scale;
+        moneyX = (PAD + end) / 2f;
         moneyY = top;
-        int end = left + lw + vw;
-        String rightText = moneyRight(state);
-        float rightAlpha = 1f, runAlpha = 1f;
+
         float pop = 0f;
-        int lift = 0;
-        String d = "";
         if (!ModConfig.get().reducedMotion && deltaAt != 0 && now - deltaAt < DELTA_MS) {
             float a = now - deltaAt;
-            float in = Math.min(1f, a / 140f);
-            float out = a > DELTA_MS * 0.7f ? 1f - (a - DELTA_MS * 0.7f) / (DELTA_MS * 0.3f) : 1f;
-            pop = in * out;
-            lift = Math.round((1f - easeOut3(Math.min(1f, a / 260f))) * 3f);
-            d = plus(delta);
+            pop = Math.min(1f, a / 140f) * (a > DELTA_MS * 0.7f ? 1f - (a - DELTA_MS * 0.7f) / (DELTA_MS * 0.3f) : 1f);
         }
-        int runWidth = runInline ? font.width(" " + runText) : 0;
-        boolean popOverRun = pop > 0 && runInline && end + runWidth + 5 + font.width(d) > right;
-        if (popOverRun) runAlpha = 1f - pop;
-        if (runInline) {
-            g.text(font, " " + runText, end, top, argb(DIM, runAlpha), false);
-        } else if (!runText.isEmpty()) {
-            g.text(font, runText, left, top + LINE, argb(DIM, 1f), false);
-        }
-        if (pop > 0) {
-            int at = popOverRun ? end + 5 : end + runWidth + 5;
-            g.text(font, d, at, top + lift, argb(delta < 0 ? WARN : AMBER, pop), false);
-            if (spill.isEmpty() && at + font.width(d) + TEXT_GAP > right - font.width(rightText)) {
-                rightAlpha = 1f - pop;
-            }
-        }
-        int runLines = !runText.isEmpty() && !runInline ? 1 : 0;
-        if (spill.isEmpty()) {
-            if (!rightText.isEmpty()) {
-                g.text(font, rightText, right - font.width(rightText), top, argb(DIM, rightAlpha), false);
-            }
+        String rate = state.profitPerHour() == null ? "" : compact(state.profitPerHour()) + Style.text("panel.per_hour", "/h");
+        AssistState.RunTime run = state.runTime();
+        String time = run == null ? "" : duration(run.secondsAt(now) / 3600.0);
+        String gain = plus(delta);
+        String gainColor = delta < 0 ? "bad" : "good";
+        if (narrow) {
+            int y = top + 20;
+            put(g, font, rate, PAD, y, "text", 1f - pop);
+            put(g, font, time, right - font.width(time), y, "dim", 1f);
+            put(g, font, gain, PAD, y, gainColor, pop);
             return;
         }
-        int y = top + LINE * (1 + runLines);
-        if (state.profitPerHour() != null && font.width("Hourly rate") + TEXT_GAP + font.width(rightText) <= right - left) {
-            g.text(font, "Hourly rate", left, y, argb(DIM, 1f), false);
-            g.text(font, rightText, right - font.width(rightText), y, argb(DIM, 1f), false);
-            return;
+        boolean two = !rate.isEmpty() && !time.isEmpty() && end + TEXT_GAP + Math.max(font.width(rate), font.width(time)) <= right;
+        if (two) {
+            put(g, font, rate, right - font.width(rate), top - 1, "text", 1f - pop);
+            put(g, font, time, right - font.width(time), top + 9, "dim", 1f);
+        } else {
+            String one = rate.isEmpty() ? time : rate;
+            if (end + TEXT_GAP + font.width(one) <= right)
+                put(g, font, one, right - font.width(one), top + 4, rate.isEmpty() ? "dim" : "text", 1f - pop);
         }
-        for (FormattedCharSequence line : spill) {
-            g.text(font, line, left, y, argb(DIM, 1f), false);
-            y += LINE;
-        }
+        put(g, font, gain, right - font.width(gain), two ? top - 1 : top + 4, gainColor, pop);
     }
 
-    private static void drawRow(GuiGraphicsExtractor g, Font font, AssistState.Row row, int left, int right,
-                                int top, List<FormattedCharSequence> spill) {
-        if (row.right().isEmpty() && !row.label().isEmpty()) {
-            g.text(font, row.label(), left, top, argb(DIM, 1f), false);
-            if (spill.isEmpty()) {
-                g.text(font, row.value(), right - font.width(row.value()), top, argb(TEXT, 1f), false);
-            } else {
-                for (FormattedCharSequence line : spill) {
-                    top += LINE;
-                    g.text(font, line, left, top, argb(TEXT, 1f), false);
-                }
-            }
-            return;
+    private static void put(GuiGraphicsExtractor g, Font font, String text, int x, int y, String color, float alpha) {
+        if (!text.isEmpty() && alpha > 0.04f) g.text(font, text, x, y, Draw.argb(color, alpha), true);
+    }
+
+    private static void drawBar(GuiGraphicsExtractor g, AssistState.Finish finish, AssistState.Goal goal, int width,
+                                int height, float dt) {
+        float solid = finish != null ? (float) Math.clamp(finish.solid(), 0.0, 1.0) : share(goal);
+        float light = finish != null && !finish.time() ? (float) Math.clamp(Math.max(finish.light(), finish.solid()), 0.0, 1.0) : 0f;
+        String of = finish != null ? "finish" : "goal";
+        if (!of.equals(barOf) || barSolid < 0) {
+            barOf = of;
+            barSolid = solid;
+            barLight = light;
         }
-        String label = row.label().isEmpty() ? "" : row.label() + " ";
-        g.text(font, label, left, top, argb(DIM, 1f), false);
-        g.text(font, row.value(), left + font.width(label), top, argb(TEXT, 1f), false);
-        drawRight(g, font, row.right(), spill, left, right, top);
-    }
-
-    private static void drawGoal(GuiGraphicsExtractor g, Font font, AssistState.Goal goal, int left, int right,
-                                 int top, float dt, List<FormattedCharSequence> spill) {
-        float frac = goal.target() > 0 ? (float) Math.clamp(goal.progress() / goal.target(), 0.0, 1.0) : 0f;
-        if (goalShown < 0) goalShown = frac;
-        goalShown += (frac - goalShown) * approach(dt, GOAL_TAU_MS);
-        g.text(font, goalName(goal), left, top, argb(TEXT, 1f), false);
-        int bar = drawRight(g, font, goalRight(goal), spill, left, right, top);
-        g.fill(left, bar, right, bar + 2, argb(TRACK, 1f));
-        int filled = Math.round((right - left) * goalShown);
-        if (filled > 0) g.fill(left, bar, left + filled, bar + 2, argb(AMBER, 1f));
-        goalX = left + filled;
-        goalY = bar;
-    }
-
-    private static void drawFinish(GuiGraphicsExtractor g, Font font, AssistState.Finish finish, int left, int right,
-                                   int top, float dt, List<FormattedCharSequence> spill) {
-        float solid = (float) Math.clamp(finish.solid(), 0.0, 1.0);
-        float light = (float) Math.clamp(Math.max(finish.light(), finish.solid()), 0.0, 1.0);
-        if (finishSolid < 0) { finishSolid = solid; finishLight = light; }
         float k = approach(dt, GOAL_TAU_MS);
-        finishSolid += (solid - finishSolid) * k;
-        finishLight += (light - finishLight) * k;
-        g.text(font, finish.label(), left, top, argb(TEXT, 1f), false);
-        int bar = drawRight(g, font, finish.right(), spill, left, right, top);
-        g.fill(left, bar, right, bar + 2, argb(TRACK, 1f));
-        int span = right - left;
-        if (finish.time()) {
-            int used = Math.round(span * finishSolid);
-            if (used > 0) g.fill(left, bar, left + used, bar + 2, argb(DIM, 1f));
-            return;
+        barSolid += (solid - barSolid) * k;
+        barLight += (light - barLight) * k;
+        int y = height - EDGE_BAR, x0 = 1, span = width - 2;
+        g.fill(x0, y, x0 + span, height, Draw.argb("line", 0.16f));
+        int lit = Math.round(span * barLight), done = Math.round(span * barSolid);
+        if (lit > 0) g.fill(x0, y, x0 + lit, height, Draw.argb("past", 0.6f));
+        if (done > 0) g.fill(x0, y, x0 + done, height, Draw.argb(finish != null && finish.time() ? "past" : "good", 1f));
+        if (finish == null) {
+            goalX = x0 + done;
+            goalY = y;
         }
-        int lit = Math.round(span * finishLight);
-        if (lit > 0) g.fill(left, bar, left + lit, bar + 2, argb(LIGHT, 1f));
-        int sold = Math.round(span * finishSolid);
-        if (sold > 0) g.fill(left, bar, left + sold, bar + 2, argb(AMBER, 1f));
-    }
-
-    private static void drawLimit(GuiGraphicsExtractor g, Font font, AssistState.Limit limit, int left, int right,
-                                  int top, float dt, List<FormattedCharSequence> spill) {
-        float frac = limit.cap() > 0 ? (float) Math.clamp(limit.used() / limit.cap(), 0.0, 1.0) : 0f;
-        if (limitShown < 0) limitShown = frac;
-        limitShown += (frac - limitShown) * approach(dt, GOAL_TAU_MS);
-        g.text(font, LIMIT_LABEL, left, top, argb(TEXT, 1f), false);
-        int bar = drawRight(g, font, limitRight(limit), spill, left, right, top) - 1;
-        if (!ModConfig.get().fullHud) return;
-        g.fill(left, bar, right, bar + 1, argb(TRACK, 1f));
-        int filled = Math.round((right - left) * limitShown);
-        if (filled > 0) g.fill(left, bar, left + filled, bar + 1, argb(DIM, 1f));
     }
 
     public static float[] moneyAnchor() {
@@ -504,7 +375,7 @@ public final class AssistHud {
     }
 
     private static int full(GuiGraphicsExtractor g, float s) {
-        return Math.min(MAX_WIDTH, Math.max(80, (int) (g.guiWidth() / s) - 8));
+        return Math.min(Style.size("panel_width"), Math.max(80, (int) (g.guiWidth() / s) - 8));
     }
 
     private static int[] menuRect(GuiGraphicsExtractor g) {
@@ -587,43 +458,6 @@ public final class AssistHud {
 
     public static void clearHighlight() {
         HIGHLIGHT.clear();
-    }
-
-    private static void addLines(List<Line> lines, String text, int width, int color) {
-        if (text == null || text.isBlank()) return;
-        for (FormattedCharSequence line : Minecraft.getInstance().font.split(Component.literal(text), width)) {
-            lines.add(new Line(line, color));
-        }
-    }
-
-    private static int titleColor(Step step, ModConfig cfg) {
-        return step.isClick() && "right".equals(step.click()) ? SlotHighlight.Look.of(cfg).rightRgb() : AMBER;
-    }
-
-    private static String headline(Step step) {
-        return switch (step.kind()) {
-            case "command" -> {
-                String key = AssistClient.get() == null ? null : AssistClient.get().autocommandKey();
-                yield "Type /" + step.text() + (key == null ? "" : " or press " + key);
-            }
-            case "click" -> step.label();
-            case "sign" -> "Type " + step.text() + " on the sign";
-            case "close" -> step.label();
-            case "wait" -> step.label().isEmpty() ? "One moment" : step.label();
-            case "unreachable", "gated" -> step.label();
-            case "done" -> step.label().isEmpty() ? "Nothing to do right now" : step.label();
-            default -> step.label();
-        };
-    }
-
-    private static String detail(Step step) {
-        if (step.isCommand()) return step.label().isEmpty() ? null : step.label();
-        String item = step.itemName();
-        if (item == null || item.isBlank()) return null;
-        if (step.isClick() || step.isSign() || step.isNpc()) {
-            return step.label().toLowerCase().contains(item.toLowerCase()) ? null : item;
-        }
-        return null;
     }
 
     public static String compact(double n) {

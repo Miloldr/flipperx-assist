@@ -3,6 +3,8 @@ package com.flipperx.assist.hud;
 import com.flipperx.assist.port.Port;
 import com.mojang.blaze3d.platform.NativeImage;
 
+import com.flipperx.assist.net.Hosts;
+
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -76,6 +78,7 @@ public final class IconCache {
     }
 
     private static byte[] download(String url) {
+        if (!Hosts.picture(Hosts.parse(url))) return null;
         try {
             HttpResponse<byte[]> res = HTTP.send(
                     HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8)).build(),

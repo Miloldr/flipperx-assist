@@ -11,12 +11,15 @@ import com.flipperx.assist.hud.SlotHighlight.Look;
 import com.flipperx.assist.hud.SlotHighlight.Pulse;
 import com.flipperx.assist.port.Port;
 import com.flipperx.assist.port.Ports;
+import com.flipperx.assist.ui.Draw;
+import com.flipperx.assist.ui.Scene;
+import com.flipperx.assist.ui.Style;
+import com.flipperx.assist.ui.Style.Tab;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -38,40 +41,60 @@ import java.util.Map;
 import java.util.function.IntConsumer;
 
 public final class SettingsScreen extends Screen {
-    private static final int PAD = 10;
-    private static final int MAX_W = 336;
+    private static final int ROW_H = Draw.BUTTON_H;
+    private static final int ROW_GAP = 5;
+    private static final int COL_W = 186;
+    private static final int COL_GAP = 8;
     private static final int LINE = 11;
-    private static final int ROW = 18;
-    private static final int CONTROL_H = 15;
-    private static final int VALUE_W = 96;
-    private static final int BUTTON_H = 20;
+    private static final int PAD = 8;
+    private static final int TAB_H = 20;
+    private static final int INPUT_W = 78;
     private static final int SWATCH = 10;
     private static final int SWATCH_GAP = 3;
-    private static final int HEX_W = 52;
     private static final int RECENT = 4;
     private static final int RECENT_GAP = 8;
-    private static final int HEADER = 44;
-    private static final int PREVIEW_H = 24;
-    private static final String[] TABS = {"Controls", "Helpers", "Alerts", "Appearance", "Orders"};
-    private static final int ACCESS = -1;
-    private boolean firstRun;
-    private int tab;
-    private boolean confirmReset;
-
-    private static final int CARD = 0x131416;
-    private static final int BUTTON = 0x1E1E1E;
+    private static final String ACCESS = "access";
+    private static final Tab SETUP = new Tab(ACCESS, "Bazaar access", List.of("route.npc", "route.commands", "sign", "tab_fill"));
     private static final int[] SWATCHES = {
             0x3D8BE8, 0xE8A33D, 0xFFFFFF, 0xFFE14D, 0x7DDF3C, 0x3FC8FF, 0xE64CFF, 0xFF4A4A};
-    private static final int CLASH = 0xFF5A5A;
     private static final String[][] KEYS = {
             {"start", "Start flipping"}, {"stop", "Stop flipping"}, {"passive", "Passive check in"},
             {"command", "Command shortcut"}, {"unlock", "Override lock"}};
-    private static final int KEYS_H = 5 + LINE + 5 + ROW * KEYS.length + 4 + 1;
+
+    private boolean firstRun;
+    private Tab tab = Style.tabs().getFirst();
+    private boolean confirmReset;
 
     private record Hit(int x0, int y0, int x1, int y1, IntConsumer action) {
         boolean contains(double x, double y) {
             return x >= x0 && x < x1 && y >= y0 && y < y1;
         }
+    }
+
+    private interface Paint {
+        void draw(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1);
+    }
+
+    private static final class Item {
+        final String id, label, value, color;
+        final IntConsumer action;
+        EditBox box;
+        Paint paint;
+        boolean wide, header, live = true, main;
+        String help;
+        int height = ROW_H, x0, y0, x1;
+
+        Item(String id, String label, String value, String color, IntConsumer action) {
+            this.id = id;
+            this.label = label;
+            this.value = value == null ? "" : value;
+            this.color = color;
+            this.action = action;
+        }
+
+        Item wide() { wide = true; return this; }
+        Item help(String text) { help = text; return this; }
+        Item off() { live = false; return this; }
     }
 
     private final ModConfig cfg = ModConfig.get();
@@ -85,8 +108,8 @@ public final class SettingsScreen extends Screen {
     private final Map<String, String> sent = new HashMap<>();
     private int serverVersion = -1;
     private boolean noteShown;
-    private final Map<EditBox, Integer> inputY = new HashMap<>();
-    private int cardX0, cardY0, cardX1, cardY1;
+    private List<Item> items = List.of();
+    private int bodyX0, bodyX1, footY, bodyH;
     private int viewY0, viewY1, scroll, maxScroll;
     private int clipY0 = Integer.MIN_VALUE, clipY1 = Integer.MAX_VALUE;
     private float a;
@@ -99,43 +122,39 @@ public final class SettingsScreen extends Screen {
     public static SettingsScreen access() {
         SettingsScreen screen = new SettingsScreen();
         screen.firstRun = true;
-        screen.tab = ACCESS;
+        screen.tab = SETUP;
         return screen;
     }
 
     public static SettingsScreen helpers() {
         SettingsScreen screen = new SettingsScreen();
-        screen.tab = 1;
+        screen.tab = find("helpers");
         return screen;
     }
 
     @Override
     public void onClose() {
-        if (firstRun && tab != ACCESS) select(ACCESS);
+        if (firstRun && !setup()) select(SETUP);
         else super.onClose();
     }
 
-    private static final int FOOTER = 8 + BUTTON_H + PAD;
-    private static final int COLOR_ROW = PREVIEW_H + 6;
-
-    private int serverTop() {
-        return tab == 2 ? ROW * 2 + 5 : 0;
+    private static Tab find(String id) {
+        for (Tab t : Style.tabs()) if (t.id().equals(id)) return t;
+        return Style.tabs().getFirst();
     }
 
-    private int bodyHeight() {
-        return switch (tab) {
-            case ACCESS -> 133;
-            case 0 -> KEYS_H;
-            case 1 -> ROW * 6 + noteHeight() + LINE * 2 + 5;
-            case 3 -> COLOR_ROW + ROW * 7;
-            default -> serverTop() + serverRows().size() * ROW;
-        };
+    private boolean setup() {
+        return ACCESS.equals(tab.id());
     }
 
-    private void select(int next) {
-        if (next == tab) return;
+    private boolean has(String row) {
+        return tab.rows().contains(row);
+    }
+
+    private void select(Tab next) {
+        if (next.equals(tab)) return;
         sendInputs();
-        if (tab == 3) rememberColor();
+        if (has("color")) rememberColor();
         tab = next;
         confirmReset = false;
         capturing = null;
@@ -150,19 +169,21 @@ public final class SettingsScreen extends Screen {
         return client == null ? null : client.helpersNote();
     }
 
-    private static int noteHeight() {
-        return helpersNote() == null ? 0 : LINE + 2;
+    private static List<JsonObject> serverRows(String section) {
+        List<JsonObject> out = new ArrayList<>();
+        JsonArray rows = AssistClient.state().serverSettings();
+        for (JsonElement e : rows) {
+            if (!e.isJsonObject()) continue;
+            JsonObject row = e.getAsJsonObject();
+            String at = str(row, "section");
+            if (section.equals(at.isEmpty() ? "orders" : at)) out.add(row);
+        }
+        return out;
     }
 
     private List<JsonObject> serverRows() {
         List<JsonObject> out = new ArrayList<>();
-        JsonArray rows = AssistClient.state().serverSettings();
-        if (tab != 2 && tab != 4) return out;
-        for (JsonElement e : rows) {
-            if (!e.isJsonObject()) continue;
-            JsonObject row = e.getAsJsonObject();
-            if ("alerts".equals(str(row, "section")) == (tab == 2)) out.add(row);
-        }
+        for (String row : tab.rows()) if (row.startsWith("server.")) out.addAll(serverRows(row.substring(7)));
         return out;
     }
 
@@ -174,27 +195,11 @@ public final class SettingsScreen extends Screen {
     @Override
     protected void init() {
         noteShown = helpersNote() != null;
-        int w = Math.min(MAX_W, width - 24);
-        int body = bodyHeight();
-        int header = tab == ACCESS ? 26 : HEADER;
-        int h = Math.min(Math.max(tab == ACCESS ? 0 : 232, header + PAD + body + FOOTER), height - 16);
-        cardX0 = (width - w) / 2;
-        cardY0 = Math.max(8, (height - h) / 2);
-        cardX1 = cardX0 + w;
-        cardY1 = cardY0 + h;
-        viewY0 = cardY0 + header + PAD;
-        viewY1 = cardY1 - FOOTER;
-        maxScroll = Math.max(0, body - (viewY1 - viewY0));
-        scroll = Math.max(0, Math.min(scroll, maxScroll));
-        inputY.clear();
-
-        int boxX = cardX1 - PAD - HEX_W;
-        int boxY = COLOR_ROW + (ROW - CONTROL_H) / 2;
-        hex = new EditBox(font, boxX + 5, 0, HEX_W - 7, 8, Component.literal("Color"));
-        if (tab == 3) inputY.put(hex, boxY + 4);
+        Scene.hideHud();
+        hex = new EditBox(font, 0, 0, INPUT_W - 26, 9, Component.literal("Color"));
         hex.setBordered(false);
         hex.setMaxLength(24);
-        hex.setTextColor(0xFFE8E8E8);
+        hex.setTextColor(0xFFFFFFFF);
         hex.setValue(SlotHighlight.formatColor(Look.of(cfg).rgb()));
         hex.setResponder(text -> {
             Integer rgb = SlotHighlight.parseColor(text);
@@ -204,51 +209,99 @@ public final class SettingsScreen extends Screen {
             cfg.highlightColor = color;
             cfg.save();
         });
-        if (tab == 3) addRenderableWidget(hex);
-
+        if (has("color")) addRenderableWidget(hex);
         if (serverVersion < 0) {
             AssistClient client = AssistClient.get();
             if (client != null) client.requestSettings();
         }
         serverVersion = AssistClient.state().serverSettingsVersion();
         inputs.clear();
-        int y = serverTop();
         for (JsonObject r : serverRows()) {
-            if ("text".equals(str(r, "kind"))) {
-                String key = str(r, "key");
-                int x0 = cardX1 - PAD - VALUE_W;
-                int y0 = y + (ROW - CONTROL_H) / 2;
-                EditBox box = new EditBox(font, x0 + 5, 0, VALUE_W - 7, 8, Component.literal(str(r, "label")));
-                inputY.put(box, y0 + 4);
-                box.setBordered(false);
-                box.setMaxLength(r.has("max") ? Math.max(1, r.get("max").getAsInt()) : 64);
-                box.setTextColor(0xFFE8E8E8);
-                box.setValue(str(r, "value"));
-                sent.put(key, str(r, "value"));
-                inputs.put(key, box);
-                addRenderableWidget(box);
-            }
-            y += ROW;
+            if (!"text".equals(str(r, "kind"))) continue;
+            String key = str(r, "key");
+            EditBox box = new EditBox(font, 0, 0, INPUT_W, 9, Component.literal(str(r, "label")));
+            box.setBordered(false);
+            box.setMaxLength(r.has("max") ? Math.max(1, r.get("max").getAsInt()) : 64);
+            box.setTextColor(0xFFFFFFFF);
+            box.setValue(str(r, "value"));
+            sent.put(key, str(r, "value"));
+            inputs.put(key, box);
+            addRenderableWidget(box);
         }
-        placeInputs();
+        arrange();
     }
 
-    private void placeInputs() {
-        int top = viewY0 - scroll;
-        for (Map.Entry<EditBox, Integer> e : inputY.entrySet()) {
-            EditBox box = e.getKey();
-            int y = top + e.getValue();
-            box.setY(y);
-            Port.get().visible(box, y >= viewY0 && y + 8 <= viewY1);
-            if (!Port.get().visible(box) && box.isFocused()) setFocused(null);
+    private void arrange() {
+        boolean tall = height >= 300;
+        int w = Math.min(COL_W * 2 + COL_GAP, width - 16);
+        items = build();
+        boolean single = (w - COL_GAP) / 2 < 150;
+        for (Item i : items) {
+            fit(i.box);
+            int two = Math.min(need(i) * 2 + COL_GAP, width - 16);
+            if (!single && !i.wide && !i.header && need(i) * 2 + COL_GAP <= width - 16) w = Math.max(w, two);
         }
+        bodyX0 = (width - w) / 2;
+        bodyX1 = bodyX0 + w;
+        footY = height - (tall ? 42 : 28);
+        viewY0 = (tall ? 14 : 6) + TAB_H + (tall ? 20 : 8);
+        int col = (w - COL_GAP) / 2, y = 0, at = 0;
+        Item last = null;
+        for (Item i : items) {
+            int need = need(i);
+            boolean wide = single || i.wide || i.header || need > col;
+            if (wide && need > w && i.paint == null) i.height = ROW_H + LINE;
+            if (wide && at == 1) {
+                if (!i.header) last.x1 = bodyX1;
+                y += ROW_H + ROW_GAP;
+                at = 0;
+            }
+            if (i.header && y > 0) y += 5;
+            i.x0 = wide || at == 0 ? bodyX0 : bodyX0 + col + COL_GAP;
+            i.x1 = wide ? bodyX1 : i.x0 + col;
+            i.y0 = y;
+            if (wide || at == 1) {
+                y += i.height + (i.header ? 3 : ROW_GAP);
+                at = 0;
+            } else {
+                at = 1;
+            }
+            last = i;
+        }
+        if (at == 1) y += ROW_H + ROW_GAP;
+        bodyH = Math.max(0, y - ROW_GAP);
+        viewY1 = footY - helpRoom() - 6;
+        maxScroll = Math.max(0, bodyH - (viewY1 - viewY0));
+        scroll = Math.max(0, Math.min(scroll, maxScroll));
+        for (Item i : items) {
+            if (i.box == null) continue;
+            int by = viewY0 - scroll + i.y0 + 7;
+            i.box.setX(i.x1 - PAD - font.width(i.box.getValue()) - (i.box.isFocused() ? 6 : 0));
+            i.box.setY(by);
+            Port.get().visible(i.box, by >= viewY0 && by + 8 <= viewY1);
+            if (!Port.get().visible(i.box) && i.box.isFocused()) setFocused(null);
+        }
+    }
+
+    private int need(Item i) {
+        return font.width(i.label) + (i.box != null ? INPUT_W + 8 : font.width(i.value)) + 26;
+    }
+
+    private void fit(EditBox box) {
+        if (box != null) box.setWidth(Math.min(INPUT_W, font.width(box.getValue()) + 7));
+    }
+
+    private int helpRoom() {
+        boolean any = false;
+        for (Item i : items) any |= i.help != null;
+        return any ? LINE * 2 + 4 : 0;
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (maxScroll <= 0 || scrollY == 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
-        scroll = Math.max(0, Math.min(maxScroll, scroll - (int) Math.round(scrollY * ROW)));
-        placeInputs();
+        scroll = Math.max(0, Math.min(maxScroll, scroll - (int) Math.round(scrollY * (ROW_H + ROW_GAP))));
+        arrange();
         return true;
     }
 
@@ -273,8 +326,9 @@ public final class SettingsScreen extends Screen {
 
     @Override
     public void removed() {
+        Scene.close();
         sendInputs();
-        if (tab == 3) rememberColor();
+        if (has("color")) rememberColor();
         super.removed();
     }
 
@@ -309,7 +363,7 @@ public final class SettingsScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, AssistHud.argb(0x000000, 0.38f * appear()));
+        g.fill(0, 0, width, height, AssistHud.argb(Style.color("shade"), Style.share("menu_shade") * appear()));
     }
 
     private float appear() {
@@ -321,167 +375,213 @@ public final class SettingsScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         a = appear();
         hits.clear();
-        Font f = font;
-        Look look = Look.of(cfg);
+        arrange();
+        tabs(g, mouseX, mouseY);
 
-        g.fill(cardX0, cardY0, cardX1, cardY1, color(CARD));
-        box(g, cardX0, cardY0, cardX1, cardY1, color(AssistHud.BORDER));
-        int left = cardX0 + PAD, right = cardX1 - PAD, y = viewY0 - scroll;
-        placeInputs();
-        g.enableScissor(cardX0 + 1, viewY0, cardX1 - 1, viewY1);
         clipY0 = viewY0;
         clipY1 = viewY1;
-
-        if (tab == ACCESS) {
-            drawAccess(g, f, left, right, y, mouseX, mouseY);
-        } else if (tab == 3) {
-            drawPreview(g, left, y, look);
-            y += COLOR_ROW;
-            label(g, f, "Color", left, y);
-            drawSwatches(g, right - HEX_W - 8, left + f.width("Color") + 8, y, look, mouseX, mouseY);
-            int boxY = y + (ROW - CONTROL_H) / 2;
-            g.fill(right - HEX_W, boxY, right, boxY + CONTROL_H, color(BUTTON));
-            box(g, right - HEX_W, boxY, right, boxY + CONTROL_H, color(hex.isFocused() ? 0x5A5A5A : 0x3A3A3A));
-            y += ROW;
-
-            label(g, f, "Fill", left, y);
-            value(g, f, look.fill() ? "On" : "Off", right, y, mouseX, mouseY, step -> {
-                cfg.highlightFill = !look.fill();
-                cfg.save();
-            });
-            y += ROW;
-
-            label(g, f, "Line", left, y);
-            value(g, f, look.width() == 2 ? "Thick" : "Thin", right, y, mouseX, mouseY, step -> {
-                cfg.highlightWidth = look.width() == 2 ? 1 : 2;
-                cfg.save();
-            });
-            y += ROW;
-
-            label(g, f, "Pulse", left, y);
-            value(g, f, look.pulse().label, right, y, mouseX, mouseY, step -> {
-                cfg.highlightPulse = cycle(Pulse.values(), look.pulse(), step).name();
-                cfg.save();
-            });
-            y += ROW;
-
-            label(g, f, "Slot labels", left, y);
-            value(g, f, cfg.slotLabels ? "On" : "Off", right, y, mouseX, mouseY, step -> {
-                cfg.slotLabels = !cfg.slotLabels;
-                cfg.save();
-            });
-            y += ROW;
-            label(g, f, "Reduced motion", left, y);
-            value(g, f, cfg.reducedMotion ? "On" : "Off", right, y, mouseX, mouseY, step -> {
-                cfg.reducedMotion = !cfg.reducedMotion;
-                cfg.save();
-            });
-            y += ROW;
-            label(g, f, "HUD details", left, y);
-            value(g, f, cfg.fullHud ? "Full" : "Compact", right, y, mouseX, mouseY, step -> {
-                cfg.fullHud = !cfg.fullHud;
-                cfg.save();
-            });
-        } else if (tab == 1) {
-            drawHelpers(g, f, left, right, y, mouseX, mouseY);
-        } else if (tab == 0) {
-            int keysY = y;
-            y += LINE + 5;
-            String hint = capturing != null ? "Esc cancels, Backspace clears" : "Right click clears";
-            for (String[] k : KEYS) {
-                String clash = keyRow(g, f, k[0], k[1], left, right, y, mouseX, mouseY);
-                if (clash != null && capturing == null) hint = clash;
-                y += ROW;
-            }
-            g.text(f, "Keys", left, keysY, color(AssistHud.TEXT), false);
-            int room = right - left - f.width("Keys") - 12;
-            while (f.width(hint) > room && hint.length() > 1) hint = hint.substring(0, hint.length() - 1);
-            g.text(f, hint, right - f.width(hint), keysY, color(AssistHud.DIM), false);
-        } else {
-            if (tab == 2) {
-                label(g, f, "Tell me when to come back", left, y);
-                value(g, f, cfg.comebackReminders ? "On" : "Off", right, y, mouseX, mouseY,
-                        step -> setComebackReminders(!cfg.comebackReminders));
-                y += ROW;
-
-                label(g, f, "Discord status", left, y);
-                value(g, f, cfg.discordStatus ? "On" : "Off", right, y, mouseX, mouseY,
-                        step -> setDiscordStatus(!cfg.discordStatus));
-                y += ROW;
-
-            }
-            y = viewY0 - scroll + serverTop();
-            List<JsonObject> rows = serverRows();
-            if (rows.isEmpty() && tab == 4) {
-                g.text(f, AssistClient.state().linked() ? "No order settings available." : "Link your account for order settings.",
-                        left, y, color(AssistHud.DIM), false);
-            }
-            for (JsonObject r : rows) {
-                serverRow(g, f, r, left, right, y, mouseX, mouseY);
-                y += ROW;
-            }
+        g.enableScissor(bodyX0 - 2, viewY0 - 2, bodyX1 + 2, viewY1 + 2);
+        String help = null, first = null;
+        for (Item i : items) {
+            int y0 = viewY0 - scroll + i.y0, y1 = y0 + i.height;
+            if (first == null) first = i.help;
+            if (y1 < viewY0 - 2 || y0 > viewY1 + 2) continue;
+            boolean over = mouseX >= i.x0 && mouseX < i.x1 && mouseY >= Math.max(y0, viewY0) && mouseY < Math.min(y1, viewY1);
+            if (over && i.help != null) help = i.help;
+            row(g, i, y0, y1, over);
         }
-
         if (Ports.V264) Port.get().renderWidgets(this, g, mouseX, mouseY, delta);
         else super.extractRenderState(g, mouseX, mouseY, delta);
         g.disableScissor();
         clipY0 = Integer.MIN_VALUE;
         clipY1 = Integer.MAX_VALUE;
-
         if (maxScroll > 0) {
-            int track = viewY1 - viewY0;
-            int thumb = Math.max(12, track * track / (track + maxScroll));
+            int track = viewY1 - viewY0, thumb = Math.max(12, track * track / (track + maxScroll));
             int ty = viewY0 + (track - thumb) * scroll / maxScroll;
-            g.fill(cardX1 - 4, viewY0, cardX1 - 2, viewY1, color(0x1E1E1E));
-            g.fill(cardX1 - 4, ty, cardX1 - 2, ty + thumb, color(0x5A5A5A));
-            if (scroll < maxScroll) g.fill(left, viewY1 - 1, right, viewY1, color(AssistHud.BORDER));
+            g.fill(bodyX1 + 4, viewY0, bodyX1 + 6, viewY1, Draw.argb("line", 0.18f * a));
+            g.fill(bodyX1 + 4, ty, bodyX1 + 6, ty + thumb, Draw.argb("line", 0.6f * a));
         }
-        if (tab == ACCESS) {
-            g.text(f, "Bazaar access", left, cardY0 + 10, color(AssistHud.TEXT), false);
-            g.text(f, "Bazaar Assist", right - f.width("Bazaar Assist"), cardY0 + 10, color(AssistHud.DIM), false);
-            int bottom = viewY1 + 8;
-            g.fill(left, viewY1, right, viewY1 + 1, color(AssistHud.BORDER));
-            button(g, f, "All helpers", left, bottom, left + 92, bottom + BUTTON_H, mouseX, mouseY,
-                    step -> select(1));
-            button(g, f, "Start flipping", right - 112, bottom, right, bottom + BUTTON_H, mouseX, mouseY,
+        if (help == null) help = first;
+        if (help != null) {
+            int hy = Math.min(viewY0 + bodyH - scroll + 9, viewY1 + 8);
+            for (String line : help.split("\n")) {
+                for (var part : font.split(Component.literal(line), bodyX1 - bodyX0)) {
+                    if (hy + 8 > footY) break;
+                    g.text(font, part, (width - font.width(part)) / 2, hy, Draw.argb("dim", a), true);
+                    hy += LINE;
+                }
+            }
+        }
+        footer(g, mouseX, mouseY);
+    }
+
+    private void tabs(GuiGraphicsExtractor g, int mx, int my) {
+        int top = height >= 300 ? 14 : 6;
+        if (setup()) {
+            String title = Style.text("tab.access", tab.label());
+            g.text(font, title, (width - font.width(title)) / 2, top + 6, Draw.argb("text", a), true);
+            return;
+        }
+        List<Tab> all = Style.tabs();
+        int each = Math.min(82, (width - 12) / all.size()), x = (width - each * all.size()) / 2;
+        for (Tab t : all) {
+            boolean on = t.equals(tab), over = mx >= x && mx < x + each && my >= top && my < top + TAB_H;
+            if (on) Draw.block(g, x + 1, top, x + each - 1, top + TAB_H, Draw.argb("main", a));
+            String label = font.plainSubstrByWidth(t.label(), each - 4);
+            g.text(font, label, x + (each - font.width(label) + 1) / 2, top + 6,
+                    Draw.argb(on ? "main_text" : over ? "text" : "dim", a), !on);
+            hit(x, top, x + each, top + TAB_H, step -> select(t));
+            x += each;
+        }
+    }
+
+    private void row(GuiGraphicsExtractor g, Item i, int y0, int y1, boolean over) {
+        if (i.header) {
+            g.text(font, i.label, i.x0, y0 + 2, Draw.argb("dim", a), true);
+            return;
+        }
+        Draw.box(g, i.x0, y0, i.x1, y1, over && i.live || i.main || i.box != null && i.box.isFocused(), a);
+        if (i.paint != null) i.paint.draw(g, i.x0, y0, i.x1, y1);
+        else {
+            boolean two = i.height > ROW_H;
+            g.text(font, i.label, i.x0 + PAD, y0 + (two ? 6 : 7), Draw.argb("text", a), true);
+            if (i.box == null) {
+                String value = font.plainSubstrByWidth(i.value, i.x1 - i.x0 - PAD * 2);
+                g.text(font, value, two ? i.x0 + PAD : i.x1 - PAD - font.width(value), y0 + (two ? 18 : 7),
+                        Draw.argb(i.color, a), true);
+            }
+        }
+        if (i.live && i.action != null) hit(i.x0, y0, i.x1, y1, i.action);
+    }
+
+    private void footer(GuiGraphicsExtractor g, int mx, int my) {
+        int mid = (bodyX0 + bodyX1) / 2, l1 = mid - COL_GAP / 2, r0 = mid + COL_GAP / 2;
+        if (setup()) {
+            button(g, "All helpers", bodyX0, l1, false, mx, my, step -> select(find("helpers")));
+            button(g, "Start flipping", r0, bodyX1, true, mx, my,
                     step -> { if (step > 0) AssistClient.get().startFromSetup(); });
             return;
         }
-        g.text(f, "Bazaar Assist settings", left, cardY0 + 10, color(AssistHud.TEXT), false);
-        String escape = firstRun ? "Esc to go back" : "Esc to close";
-        g.text(f, escape, right - f.width(escape), cardY0 + 10, color(AssistHud.DIM), false);
-        int room = right - left;
-        for (String name : TABS) room -= f.width(name);
-        int tx = left;
-        g.fill(left, viewY0 - PAD, right, viewY0 - PAD + 1, color(AssistHud.BORDER));
-        for (int i = 0; i < TABS.length; i++) {
-            int index = i, end = tx + f.width(TABS[i]);
-            boolean hover = mouseX >= tx - 3 && mouseX < end + 3 && mouseY >= cardY0 + 23 && mouseY < viewY0 - PAD;
-            g.text(f, TABS[i], tx, cardY0 + 29, color(tab == i ? AssistHud.AMBER : hover ? AssistHud.TEXT : AssistHud.DIM), false);
-            if (tab == i) g.fill(tx, viewY0 - PAD - 1, end, viewY0 - PAD + 1, color(AssistHud.AMBER));
-            hit(tx - 3, cardY0 + 23, end + 3, viewY0 - PAD, step -> select(index));
-            tx = end + room / (TABS.length - 1);
-        }
-        y = viewY1 + 8;
-        g.fill(left, viewY1, right, viewY1 + 1, color(AssistHud.BORDER));
-        button(g, f, "Done", right - 74, y, right, y + BUTTON_H, mouseX, mouseY, step -> onClose());
-        if (tab != 4 || serverRows().stream().anyMatch(r -> r.has("default"))) {
-            String reset = confirmReset ? "Confirm reset" : "Reset " + TABS[tab].toLowerCase(java.util.Locale.ROOT);
-            button(g, f, reset, left, y, left + 122, y + BUTTON_H, mouseX, mouseY, step -> {
+        boolean resets = false;
+        for (String row : tab.rows()) resets |= !row.startsWith("server.");
+        for (JsonObject row : serverRows()) resets |= row.has("default");
+        if (resets) {
+            String reset = confirmReset ? "Confirm reset" : "Reset " + tab.label().toLowerCase(java.util.Locale.ROOT);
+            button(g, reset, bodyX0, l1, false, mx, my, step -> {
                 if (confirmReset) reset();
                 confirmReset = !confirmReset;
             });
         }
+        button(g, "Done", resets ? r0 : bodyX0, bodyX1, true, mx, my, step -> onClose());
     }
 
-    private void serverRow(GuiGraphicsExtractor g, Font f, JsonObject r, int left, int right, int y,
-                           int mouseX, int mouseY) {
-        String kind = str(r, "kind"), key = str(r, "key"), text = str(r, "label");
+    private void button(GuiGraphicsExtractor g, String label, int x0, int x1, boolean main, int mx, int my, IntConsumer action) {
+        boolean over = mx >= x0 && mx < x1 && my >= footY && my < footY + Draw.BUTTON_H;
+        Draw.button(g, font, label, x0, footY, x1, footY + Draw.BUTTON_H, main, true, over, a);
+        hit(x0, footY, x1, footY + Draw.BUTTON_H, action);
+    }
+
+    private List<Item> build() {
+        List<Item> out = new ArrayList<>();
+        for (String id : tab.rows()) {
+            if (id.startsWith("server.")) {
+                List<JsonObject> rows = serverRows(id.substring(7));
+                for (JsonObject r : rows) {
+                    Item i = serverItem(r);
+                    if (i != null) out.add(i);
+                }
+                if (rows.isEmpty() && tab.rows().size() == 1) {
+                    Item i = new Item(id, AssistClient.state().linked() ? "No order settings available."
+                            : "Link your account for order settings.", "", "dim", null);
+                    i.header = true;
+                    out.add(i);
+                }
+                continue;
+            }
+            Item i = id.startsWith("key.") ? keyItem(id.substring(4)) : localItem(id);
+            if (i != null) out.add(i);
+        }
+        if (noteShown && helpersNote() != null && (has("access") || setup())) {
+            Item note = new Item("note", helpersNote(), "", "warn", null);
+            note.header = true;
+            out.add(note);
+        }
+        return out;
+    }
+
+    private static Item toggle(String id, String label, boolean on, Runnable flip) {
+        return new Item(id, Style.text("row." + id, label), on ? "On" : "Off", on ? "good" : "dim", step -> flip.run());
+    }
+
+    private static Item choice(String id, String label, String value, IntConsumer action) {
+        return new Item(id, Style.text("row." + id, label), value, "Off".equals(value) ? "dim" : "On".equals(value) ? "good" : "text", action);
+    }
+
+    private Item localItem(String id) {
+        Look look = Look.of(cfg);
         AssistClient client = AssistClient.get();
-        switch (kind) {
-            case "header" -> g.text(f, text, left, y + (ROW - 7) / 2, color(AssistHud.TEXT), false);
+        boolean noCookie = noCookie();
+        return switch (id) {
+            case "access" -> choice(id, "Bazaar access", cfg.npcRoute || noCookie ? "Bazaar NPC" : "Commands",
+                    step -> { if (!noCookie) setNpcRoute(!cfg.npcRoute); })
+                    .help(noCookie ? "Commands need an active Booster Cookie."
+                            : "Use the NPC in the Hub and /bz elsewhere with a Cookie.");
+            case "sign" -> signItem();
+            case "misclick" -> helperItem(id, "Block misclicks", cfg.blockMisclicks)
+                    .help("Blocks nearby wrong slots and wrong mouse buttons.\nA third try on the same slot in 4 seconds goes through.");
+            case "tab_fill" -> setup() && (cfg.npcRoute || noCookie) ? null : helperItem(id, "Tab fills commands", cfg.tabFill)
+                    .help("Press / to open chat. Tab fills the command.\nPress Enter to send it.");
+            case "autocommand" -> {
+                KeyMapping key = client == null ? null : client.key("command");
+                yield helperItem(id, "Command shortcut", cfg.autocommand).help(key == null || key.isUnbound()
+                        ? "Set a Command shortcut key in Controls."
+                        : "Press " + key.getTranslatedKeyMessage().getString() + " to send the suggested command.\nClose any open menu first.");
+            }
+            case "goto" -> noCookie && !cfg.gotoButton
+                    ? new Item(id, "Go to item after cancel", "Needs Cookie", "dim", null).off().help("This shortcut needs a Booster Cookie.")
+                    : helperItem(id, "Go to item after cancel", cfg.gotoButton)
+                    .help("After cancelling a buy order, click Go to item\nto close the menu and run a /bz search.");
+            case "comeback" -> toggle(id, "Tell me when to come back", cfg.comebackReminders,
+                    () -> setComebackReminders(!cfg.comebackReminders));
+            case "discord" -> toggle(id, "Discord status", cfg.discordStatus, () -> setDiscordStatus(!cfg.discordStatus));
+            case "fill" -> toggle(id, "Fill", look.fill(), () -> save(() -> cfg.highlightFill = !look.fill()));
+            case "line" -> choice(id, "Line", look.width() == 2 ? "Thick" : "Thin",
+                    step -> save(() -> cfg.highlightWidth = look.width() == 2 ? 1 : 2));
+            case "pulse" -> choice(id, "Pulse", look.pulse().label,
+                    step -> save(() -> cfg.highlightPulse = cycle(Pulse.values(), look.pulse(), step).name()));
+            case "slot_labels" -> toggle(id, "Slot labels", cfg.slotLabels, () -> save(() -> cfg.slotLabels = !cfg.slotLabels));
+            case "motion" -> toggle(id, "Reduced motion", cfg.reducedMotion, () -> save(() -> cfg.reducedMotion = !cfg.reducedMotion));
+            case "preview" -> {
+                Item i = new Item(id, "", "", "text", null).wide().off();
+                i.height = 30;
+                i.paint = (g, x0, y0, x1, y1) -> drawPreview(g, x0, y0, x1, look);
+                yield i;
+            }
+            case "color" -> {
+                Item i = new Item(id, "Color", "", "text", null).wide().off();
+                i.box = hex;
+                i.paint = (g, x0, y0, x1, y1) -> {
+                    g.text(font, "Color", x0 + PAD, y0 + 7, Draw.argb("text", a), true);
+                    drawSwatches(g, x1 - PAD - INPUT_W + 18, x0 + PAD + font.width("Color") + 8, y0, look);
+                };
+                yield i;
+            }
+            case "route.npc", "route.commands" -> routeItem(id.endsWith("npc"));
+            default -> null;
+        };
+    }
+
+    private void save(Runnable change) {
+        change.run();
+        cfg.save();
+    }
+
+    private Item serverItem(JsonObject r) {
+        String key = str(r, "key"), text = str(r, "label"), help = str(r, "help");
+        AssistClient client = AssistClient.get();
+        Item out;
+        switch (str(r, "kind")) {
             case "choice" -> {
-                label(g, f, text, left, y);
                 List<String[]> options = new ArrayList<>();
                 if (r.has("options") && r.get("options").isJsonArray()) {
                     for (JsonElement e : r.getAsJsonArray("options")) {
@@ -489,31 +589,30 @@ public final class SettingsScreen extends Screen {
                         options.add(new String[]{str(e.getAsJsonObject(), "value"), str(e.getAsJsonObject(), "label")});
                     }
                 }
-                if (options.isEmpty()) return;
+                if (options.isEmpty()) return null;
                 String current = str(r, "value");
                 int at = 0;
                 for (int i = 0; i < options.size(); i++) if (options.get(i)[0].equals(current)) at = i;
                 int index = at;
-                value(g, f, options.get(at)[1], right, y, mouseX, mouseY, step -> {
+                out = choice(key, text, options.get(at)[1], step -> {
                     if (client != null) client.setting(key, options.get(Math.floorMod(index + step, options.size()))[0]);
                 });
             }
-            case "button" -> {
-                label(g, f, text, left, y);
-                value(g, f, str(r, "action"), right, y, mouseX, mouseY, step -> {
-                    if (client != null) client.setting(key, "press");
-                });
-            }
+            case "button" -> out = new Item(key, text, str(r, "action"), "text", step -> {
+                if (client != null) client.setting(key, "press");
+            });
             case "text" -> {
-                label(g, f, text, left, y);
                 EditBox box = inputs.get(key);
-                int boxY = y + (ROW - CONTROL_H) / 2;
-                g.fill(right - VALUE_W, boxY, right, boxY + CONTROL_H, color(BUTTON));
-                box(g, right - VALUE_W, boxY, right, boxY + CONTROL_H,
-                        color(box != null && box.isFocused() ? 0x5A5A5A : 0x3A3A3A));
+                out = new Item(key, text, "", "text", step -> setFocused(box));
+                out.box = box;
             }
-            default -> label(g, f, text, left, y);
+            default -> {
+                out = new Item(key, text, "", "dim", null);
+                out.header = true;
+                out.height = LINE;
+            }
         }
+        return help.isEmpty() ? out : out.help(help);
     }
 
     private static KeyMapping keyFor(String which) {
@@ -521,20 +620,16 @@ public final class SettingsScreen extends Screen {
         return client == null || which == null ? null : client.key(which);
     }
 
-    private String keyRow(GuiGraphicsExtractor g, Font f, String which, String text, int left, int right, int y,
-                          int mouseX, int mouseY) {
-        label(g, f, text, left, y);
+    private Item keyItem(String which) {
+        String label = which;
+        for (String[] k : KEYS) if (k[0].equals(which)) label = k[1];
+        label = Style.text("row.key." + which, label);
         KeyMapping key = keyFor(which);
-        if (key == null) {
-            value(g, f, "?", right, y, mouseX, mouseY, step -> {});
-            return null;
-        }
+        if (key == null) return new Item(which, label, "?", "dim", null).off();
         boolean waiting = which.equals(capturing);
-        String shown = waiting ? "Press a key" : key.isUnbound() ? "None" : key.getTranslatedKeyMessage().getString();
         String clash = waiting ? null : clashWith(key);
-        int tint = waiting ? AssistHud.AMBER : clash != null ? CLASH : -1;
-        int y0 = y + (ROW - CONTROL_H) / 2;
-        button(g, f, shown, right - VALUE_W, y0, right, y0 + CONTROL_H, mouseX, mouseY, tint, step -> {
+        String shown = waiting ? "Press a key" : key.isUnbound() ? "None" : key.getTranslatedKeyMessage().getString();
+        Item i = new Item(which, label, shown, clash != null ? "bad" : key.isUnbound() && !waiting ? "dim" : "text", step -> {
             setFocused(null);
             if (step < 0) {
                 bind(key, InputConstants.UNKNOWN);
@@ -543,9 +638,9 @@ public final class SettingsScreen extends Screen {
                 capturing = which;
             }
         });
-        boolean hover = mouseX >= left && mouseX < right && mouseY >= Math.max(y, clipY0)
-                && mouseY < Math.min(y + ROW, clipY1);
-        return hover && clash != null ? "Also used by " + clash : null;
+        i.main = waiting;
+        return i.help(capturing != null ? "Esc cancels, Backspace clears." : clash != null ? "Also used by " + clash + "."
+                : "Click to change a key. Right click clears it.");
     }
 
     private static String clashWith(KeyMapping key) {
@@ -570,7 +665,8 @@ public final class SettingsScreen extends Screen {
         KeyMapping key = keyFor(capturing);
         if (key == null) {
             if (event.hasControlDown() && event.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_TAB) {
-                select(Math.floorMod(tab + (event.hasShiftDown() ? -1 : 1), TABS.length));
+                List<Tab> all = Style.tabs();
+                select(all.get(Math.floorMod(all.indexOf(tab) + (event.hasShiftDown() ? -1 : 1), all.size())));
                 return true;
             }
             return super.keyPressed(event);
@@ -608,100 +704,50 @@ public final class SettingsScreen extends Screen {
         return "Type the command shown in the HUD.";
     }
 
-    private void drawAccess(GuiGraphicsExtractor g, Font f, int left, int right, int y, int mx, int my) {
+    private Item routeItem(boolean npc) {
         AssistClient client = AssistClient.get();
-        String area = client.accessArea();
-        boolean unavailable = noCookie(), npc = unavailable || cfg.npcRoute;
-        boolean mouseOnly = npc && "hub".equals(area) && cfg.supersign && client.allowed("autosign");
-        String help = "away".equals(area) && npc
-                ? unavailable ? "Go to the Hub with /hub to use the NPC." : "Use /bz here. The NPC takes over in the Hub."
+        boolean noCookie = noCookie(), byNpc = noCookie || cfg.npcRoute;
+        String area = client == null ? "" : client.accessArea();
+        boolean mouseOnly = byNpc && "hub".equals(area) && cfg.supersign && client.allowed("autosign");
+        String help = !npc ? noCookie ? "Requires an active Booster Cookie."
+                : byNpc ? "Use /bz anywhere with a Booster Cookie." : commandHelp()
+                : "away".equals(area) && byNpc
+                ? noCookie ? "Go to the Hub with /hub to use the NPC." : "Use /bz here. The NPC takes over in the Hub."
                 : mouseOnly ? "Stand by the NPC in the Hub to flip with your mouse." : "Open the Bazaar at the NPC in the Hub.";
-        route(g, f, left, right, y, mx, my, true, npc, false, "Bazaar NPC",
-                mouseOnly ? "No keyboard needed" : "Recommended", help);
-        route(g, f, left, right, y + 34, mx, my, false, !npc, unavailable, "Commands", "",
-                unavailable ? "Requires an active Booster Cookie."
-                        : npc ? "Use /bz anywhere with a Booster Cookie." : commandHelp());
-        y += 73;
-        signRow(g, f, right, left, y, mx, my);
-        g.text(f, signHelp(), left, y + ROW + 2, color(AssistHud.DIM), false);
-        if (!npc) helperRow(g, f, "Tab fills commands", "tab_fill", cfg.tabFill, right, left, y + 33, mx, my);
-        else if (helpersNote() != null) g.text(f, helpersNote(), left, y + 36, color(AssistHud.DIM), false);
-    }
-
-    private void route(GuiGraphicsExtractor g, Font f, int left, int right, int y, int mx, int my,
-                       boolean npc, boolean selected, boolean disabled, String label, String note, String help) {
-        boolean hover = !disabled && mx >= left && mx < right && my >= y && my < y + 31;
-        g.fill(left, y, right, y + 31, color(selected ? 0x303030 : hover ? 0x272727 : BUTTON));
-        if (selected) g.fill(left, y, left + 2, y + 31, color(AssistHud.TEXT));
-        box(g, left + 8, y + 6, left + 16, y + 14, color(selected ? AssistHud.TEXT : AssistHud.DIM));
-        if (selected) g.fill(left + 10, y + 8, left + 14, y + 12, color(AssistHud.TEXT));
-        g.text(f, label, left + 22, y + 6, color(disabled ? AssistHud.DIM : AssistHud.TEXT), false);
-        g.text(f, note, right - 8 - f.width(note), y + 6, color(AssistHud.AMBER), false);
-        g.text(f, help, left + 22, y + 18, color(AssistHud.DIM), false);
-        if (!disabled) hit(left, y, right, y + 31, step -> setNpcRoute(npc));
-    }
-
-    private void drawHelpers(GuiGraphicsExtractor g, Font f, int left, int right, int y, int mx, int my) {
-        int focus = mx >= left && mx < right && my >= y && my < y + ROW * 6 ? (my - y) / ROW : 1;
-        boolean unavailable = noCookie();
-        label(g, f, "Bazaar access", left, y);
-        value(g, f, cfg.npcRoute || unavailable ? "Bazaar NPC" : "Commands", right, y, mx, my,
-                step -> { if (!unavailable) setNpcRoute(!cfg.npcRoute); });
-        signRow(g, f, right, left, y + ROW, mx, my);
-        helperRow(g, f, "Block misclicks", "misclick", cfg.blockMisclicks, right, left, y + ROW * 2, mx, my);
-        helperRow(g, f, "Tab fills commands", "tab_fill", cfg.tabFill, right, left, y + ROW * 3, mx, my);
-        helperRow(g, f, "Command shortcut", "autocommand", cfg.autocommand, right, left, y + ROW * 4, mx, my);
-        if (unavailable && !cfg.gotoButton) {
-            label(g, f, "Go to item after cancel", left, y + ROW * 5);
-            label(g, f, "Needs Cookie", right - VALUE_W + 10, y + ROW * 5);
-        } else {
-            helperRow(g, f, "Go to item after cancel", "goto", cfg.gotoButton, right, left, y + ROW * 5, mx, my);
-        }
-        y += ROW * 6 + 4;
-        if (noteShown && helpersNote() != null) {
-            g.text(f, helpersNote(), left, y, color(AssistHud.AMBER), false);
-            y += LINE + 2;
-        }
-        KeyMapping key = AssistClient.get() == null ? null : AssistClient.get().key("command");
-        String help = switch (focus) {
-            case 0 -> unavailable ? "Commands need an active Booster Cookie."
-                    : "Use the NPC in the Hub and /bz elsewhere with a Cookie.";
-            case 2 -> "Blocks nearby wrong slots and wrong mouse buttons.\nA third try on the same slot in 4 seconds goes through.";
-            case 3 -> "Press / to open chat. Tab fills the command.\nPress Enter to send it.";
-            case 4 -> key == null || key.isUnbound() ? "Set a Command shortcut key in Controls."
-                    : "Press " + key.getTranslatedKeyMessage().getString() + " to send the suggested command.\nClose any open menu first.";
-            case 5 -> unavailable ? "This shortcut needs a Booster Cookie."
-                    : "After cancelling a buy order, click Go to item\nto close the menu and run a /bz search.";
-            default -> signHelp();
+        boolean selected = npc == byNpc, live = npc || !noCookie;
+        Item i = new Item(npc ? "npc" : "commands", npc ? "Bazaar NPC" : "Commands", "", "text", step -> setNpcRoute(npc)).wide();
+        if (!live) i.off();
+        i.height = 34;
+        i.main = selected;
+        String note = npc ? mouseOnly ? "No keyboard needed" : "Recommended" : "";
+        i.paint = (g, x0, y0, x1, y1) -> {
+            Draw.line(g, x0 + PAD, y0 + 6, x0 + PAD + 9, y0 + 15, Draw.argb(selected ? "text" : "dim", a));
+            if (selected) g.fill(x0 + PAD + 2, y0 + 8, x0 + PAD + 7, y0 + 13, Draw.argb("text", a));
+            g.text(font, i.label, x0 + PAD + 15, y0 + 7, Draw.argb(live ? "text" : "dim", a), true);
+            g.text(font, note, x1 - PAD - font.width(note), y0 + 7, Draw.argb("good", a), true);
+            g.text(font, font.plainSubstrByWidth(help, x1 - x0 - PAD * 2 - 15), x0 + PAD + 15, y0 + 19, Draw.argb("dim", a), true);
         };
-        for (String line : help.split("\n")) {
-            g.text(f, line, left, y, color(AssistHud.DIM), false);
-            y += LINE;
-        }
+        return i;
     }
 
-    private void helperRow(GuiGraphicsExtractor g, Font f, String text, String helper, boolean on,
-                           int right, int left, int y, int mouseX, int mouseY) {
-        label(g, f, text, left, y);
+    private Item helperItem(String helper, String text, boolean on) {
         AssistClient assist = AssistClient.get();
         if (assist != null && !assist.allowed(helper)) {
             String unavailable = assist.helperText(helper, "label");
-            value(g, f, unavailable == null ? "Off" : unavailable, right, y, mouseX, mouseY,
-                    step -> assist.premium(helper));
-            return;
+            return choice(helper, text, unavailable == null ? "Off" : unavailable, step -> assist.premium(helper));
         }
         String key = "autocommand".equals(helper) && on && assist != null ? assist.autocommandKey() : null;
-        value(g, f, !on ? "Off" : key != null ? key : "On", right, y, mouseX, mouseY, step -> setHelper(helper, !on));
+        Item i = new Item(helper, Style.text("row." + helper, text), !on ? "Off" : key != null ? key : "On",
+                on ? "good" : "dim", step -> setHelper(helper, !on));
+        return i;
     }
 
-    private void signRow(GuiGraphicsExtractor g, Font f, int right, int left, int y, int mouseX, int mouseY) {
-        label(g, f, "Sign helper", left, y);
+    private Item signItem() {
         AssistClient assist = AssistClient.get();
         if (assist != null && !assist.allowed("autosign")) {
             String unavailable = assist.helperText("autosign", "label");
-            value(g, f, unavailable == null ? "Off" : unavailable, right, y, mouseX, mouseY,
-                    step -> assist.premium("autosign"));
-            return;
+            return choice("sign", "Sign helper", unavailable == null ? "Off" : unavailable, step -> assist.premium("autosign"))
+                    .help(signHelp());
         }
         String mode = cfg.supersign ? "supersign" : cfg.signMode();
         int at = Arrays.asList(ModConfig.SIGN_MODES).indexOf(mode);
@@ -711,10 +757,11 @@ public final class SettingsScreen extends Screen {
             case "clipboard" -> "Clipboard";
             default -> "Off";
         };
-        value(g, f, shown, right, y, mouseX, mouseY, step -> {
+        Item item = choice("sign", "Sign helper", shown, step -> {
             String next = ModConfig.SIGN_MODES[Math.floorMod(at + step, ModConfig.SIGN_MODES.length)];
             if (assist != null) assist.signMode(next);
-        });
+        }).help(signHelp());
+        return setup() ? item.wide() : item;
     }
 
     private void setHelper(String helper, boolean on) {
@@ -728,20 +775,18 @@ public final class SettingsScreen extends Screen {
         }
     }
 
-    private void drawPreview(GuiGraphicsExtractor g, int px, int py, Look look) {
+    private void drawPreview(GuiGraphicsExtractor g, int x0, int y0, int x1, Look look) {
         for (int i = 0; i < 2; i++) {
-            int x = px + i * (cardX1 - cardX0 - 2 * PAD) / 2;
-            g.fill(x, py, x + 22, py + 22, color(0xC6C6C6));
-            g.fill(x + 2, py + 2, x + 20, py + 20, color(0x8B8B8B));
-            g.item(previewItems[i], x + 3, py + 3);
+            int x = x0 + PAD + i * (x1 - x0) / 2, y = y0 + 5;
+            g.fill(x, y, x + 20, y + 20, AssistHud.argb(0x8B8B8B, a));
+            g.item(previewItems[i], x + 2, y + 2);
             g.nextStratum();
-            (i == 0 ? preview : secondary).draw(g, this, x + 3, py + 3, look, i == 1);
-            g.text(font, i == 0 ? "Left click" : "Right click", x + 29, py + 7, color(AssistHud.TEXT), false);
+            (i == 0 ? preview : secondary).draw(g, this, x + 2, y + 2, look, i == 1);
+            g.text(font, i == 0 ? "Left click" : "Right click", x + 28, y + 6, Draw.argb("text", a), true);
         }
     }
 
-    private void drawSwatches(GuiGraphicsExtractor g, int rightEdge, int leftEdge, int rowY, Look look,
-                              int mouseX, int mouseY) {
+    private void drawSwatches(GuiGraphicsExtractor g, int rightEdge, int leftEdge, int rowY, Look look) {
         int span = SWATCHES.length * SWATCH + (SWATCHES.length - 1) * SWATCH_GAP;
         List<Integer> recent = new ArrayList<>();
         for (String c : cfg.recentColors) {
@@ -752,58 +797,25 @@ public final class SettingsScreen extends Screen {
             recent.add(rgb);
         }
         int sx = rightEdge - span - (recent.isEmpty() ? 0 : recent.size() * (SWATCH + SWATCH_GAP) - SWATCH_GAP + RECENT_GAP);
-        int sy = rowY + (ROW - SWATCH) / 2;
+        int sy = rowY + (ROW_H - SWATCH) / 2;
         for (int i = 0; i < recent.size(); i++) {
-            swatch(g, recent.get(i), sx, sy, look, mouseX, mouseY);
+            swatch(g, recent.get(i), sx, sy, look);
             sx += SWATCH + (i == recent.size() - 1 ? RECENT_GAP : SWATCH_GAP);
         }
         for (int rgb : SWATCHES) {
-            swatch(g, rgb, sx, sy, look, mouseX, mouseY);
+            swatch(g, rgb, sx, sy, look);
             sx += SWATCH + SWATCH_GAP;
         }
     }
 
-    private void swatch(GuiGraphicsExtractor g, int rgb, int sx, int sy, Look look, int mouseX, int mouseY) {
-        boolean picked = rgb == look.rgb();
-        boolean hover = mouseX >= sx - 1 && mouseX < sx + SWATCH + 1 && mouseY >= Math.max(sy - 1, clipY0)
-                && mouseY < Math.min(sy + SWATCH + 1, clipY1);
-        if (picked || hover) {
-            box(g, sx - 2, sy - 2, sx + SWATCH + 2, sy + SWATCH + 2,
-                    color(picked ? AssistHud.TEXT : 0x5A5A5A));
-        }
-        g.fill(sx, sy, sx + SWATCH, sy + SWATCH, color(rgb));
+    private void swatch(GuiGraphicsExtractor g, int rgb, int sx, int sy, Look look) {
+        if (rgb == look.rgb()) Draw.line(g, sx - 2, sy - 2, sx + SWATCH + 2, sy + SWATCH + 2, Draw.argb("text", a));
+        g.fill(sx, sy, sx + SWATCH, sy + SWATCH, AssistHud.argb(rgb, a));
         hit(sx - 1, sy - 1, sx + SWATCH + 1, sy + SWATCH + 1, step -> {
             cfg.highlightColor = SlotHighlight.formatColor(rgb);
             cfg.save();
             hex.setValue(cfg.highlightColor);
         });
-    }
-
-    private void label(GuiGraphicsExtractor g, Font f, String text, int x, int rowY) {
-        g.text(f, text, x, rowY + (ROW - 7) / 2, color(AssistHud.DIM), false);
-    }
-
-    private void value(GuiGraphicsExtractor g, Font f, String text, int right, int rowY, int mouseX, int mouseY,
-                       IntConsumer action) {
-        int y0 = rowY + (ROW - CONTROL_H) / 2;
-        button(g, f, text, right - VALUE_W, y0, right, y0 + CONTROL_H, mouseX, mouseY, action);
-    }
-
-    private void button(GuiGraphicsExtractor g, Font f, String label, int x0, int y0, int x1, int y1,
-                        int mouseX, int mouseY, IntConsumer action) {
-        button(g, f, label, x0, y0, x1, y1, mouseX, mouseY, -1, action);
-    }
-
-    private void button(GuiGraphicsExtractor g, Font f, String label, int x0, int y0, int x1, int y1,
-                        int mouseX, int mouseY, int tint, IntConsumer action) {
-        boolean hover = mouseX >= x0 && mouseX < x1 && mouseY >= Math.max(y0, clipY0) && mouseY < Math.min(y1, clipY1);
-        boolean primary = "Done".equals(label) || "Start flipping".equals(label);
-        g.fill(x0, y0, x1, y1, color(primary ? (hover ? 0xFFCA74 : AssistHud.AMBER) : hover ? 0x2E2E2E : BUTTON));
-        box(g, x0, y0, x1, y1, color(hover ? 0x5A5A5A : 0x3A3A3A));
-        int text = primary ? 0x101010 : tint >= 0 ? tint : hover ? AssistHud.AMBER : AssistHud.TEXT;
-        g.text(f, label, x0 + (x1 - x0 - f.width(label)) / 2 + 1, y0 + (y1 - y0 - 7) / 2,
-                color(text), false);
-        hit(x0, y0, x1, y1, action);
     }
 
     private void hit(int x0, int y0, int x1, int y1, IntConsumer action) {
@@ -813,19 +825,19 @@ public final class SettingsScreen extends Screen {
     }
 
     private void reset() {
-        if (tab == 3) {
+        if (has("color")) {
             cfg.highlightColor = Look.DEFAULT_COLOR;
             cfg.highlightFill = Look.DEFAULT.fill();
             cfg.highlightWidth = Look.DEFAULT.width();
             cfg.highlightPulse = Look.DEFAULT.pulse().name();
             cfg.slotLabels = true;
-            cfg.fullHud = cfg.reducedMotion = false;
+            cfg.reducedMotion = false;
             cfg.save();
             hex.setValue(cfg.highlightColor);
             return;
         }
-        if (tab == 2 || tab == 4) {
-            if (tab == 2 && !cfg.comebackReminders) setComebackReminders(true);
+        if (!serverRows().isEmpty() || has("comeback")) {
+            if (has("comeback") && !cfg.comebackReminders) setComebackReminders(true);
             AssistClient client = AssistClient.get();
             for (JsonObject row : serverRows()) {
                 if (client != null && row.has("default") && !str(row, "value").equals(str(row, "default")))
@@ -833,7 +845,7 @@ public final class SettingsScreen extends Screen {
             }
             return;
         }
-        if (tab == 1) {
+        if (has("access")) {
             boolean hadTab = cfg.tabFill;
             String hadSign = cfg.supersign ? "supersign" : cfg.signMode();
             boolean hadCommand = cfg.autocommand, hadGoto = cfg.gotoButton, hadMisclick = cfg.blockMisclicks;
@@ -907,17 +919,6 @@ public final class SettingsScreen extends Screen {
         return values[Math.floorMod(i + step, values.length)];
     }
 
-    private static void box(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int argb) {
-        g.fill(x0, y0, x1, y0 + 1, argb);
-        g.fill(x0, y1 - 1, x1, y1, argb);
-        g.fill(x0, y0, x0 + 1, y1, argb);
-        g.fill(x1 - 1, y0, x1, y1, argb);
-    }
-
-    private int color(int rgb) {
-        return AssistHud.argb(rgb, a);
-    }
-
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
         double mx = event.x(), my = event.y();
@@ -925,12 +926,8 @@ public final class SettingsScreen extends Screen {
         for (Hit hit : hits) {
             if (!hit.contains(mx, my)) continue;
             if (my < viewY1) confirmReset = false;
+            setFocused(null);
             hit.action().accept(Compat.button(event.button()) == 1 ? -1 : 1);
-            if (tab != 3 || !hex.isMouseOver(mx, my)) setFocused(null);
-            return true;
-        }
-        if (mx < cardX0 || mx >= cardX1 || my < cardY0 || my >= cardY1) {
-            onClose();
             return true;
         }
         if (my < viewY0 || my >= viewY1) {

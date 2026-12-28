@@ -1,0 +1,133 @@
+package com.flipperx.assist.ui;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class Style {
+    private static final Map<String, Integer> COLORS = Map.ofEntries(
+            Map.entry("text", 0xFFFFFF), Map.entry("dim", 0xAAAAAA), Map.entry("good", 0x55FF55),
+            Map.entry("bad", 0xFF8078), Map.entry("warn", 0xFFD27A), Map.entry("panel", 0x14120F),
+            Map.entry("line", 0xFFFFFF), Map.entry("past", 0xD9D5CB), Map.entry("main", 0xF4F2EC),
+            Map.entry("main_edge", 0xA9A294), Map.entry("main_text", 0x1A1714), Map.entry("shade", 0x000000));
+    private static final Map<String, int[]> SIZES = Map.ofEntries(
+            Map.entry("panel_alpha", new int[]{84, 30, 100}), Map.entry("line_alpha", new int[]{41, 10, 100}),
+            Map.entry("track_alpha", new int[]{18, 5, 60}), Map.entry("shade_alpha", new int[]{80, 30, 95}),
+            Map.entry("menu_shade", new int[]{66, 20, 90}), Map.entry("big", new int[]{5, 2, 6}),
+            Map.entry("panel_big", new int[]{2, 1, 3}), Map.entry("panel_width", new int[]{172, 120, 220}),
+            Map.entry("column", new int[]{226, 180, 300}), Map.entry("margin", new int[]{40, 8, 80}),
+            Map.entry("camera", new int[]{1, 0, 1}), Map.entry("camera_side", new int[]{40, 0, 45}),
+            Map.entry("hide_hud", new int[]{1, 0, 1}));
+
+    private static final List<Tab> TABS = List.of(
+            new Tab("controls", "Controls", List.of("key.start", "key.stop", "key.passive", "key.command", "key.unlock")),
+            new Tab("helpers", "Helpers", List.of("access", "sign", "misclick", "tab_fill", "autocommand", "goto")),
+            new Tab("alerts", "Alerts", List.of("comeback", "discord", "server.alerts")),
+            new Tab("appearance", "Appearance", List.of("preview", "color", "fill", "line", "pulse", "slot_labels", "motion")),
+            new Tab("orders", "Orders", List.of("server.orders")));
+    private static final List<String> PANEL = List.of("money", "cells", "finish", "goal");
+    private static final int MAX_TEXTS = 200, MAX_TEXT = 240;
+
+    public record Tab(String id, String label, List<String> rows) {}
+
+    private static volatile Map<String, Integer> colors = COLORS;
+    private static volatile Map<String, Integer> sizes = Map.of();
+    private static volatile Map<String, String> texts = Map.of();
+    private static volatile List<Tab> tabs = TABS;
+    private static volatile List<String> panel = PANEL;
+
+    private Style() {}
+
+    public static void apply(JsonObject msg) {
+        Map<String, Integer> c = new HashMap<>(COLORS), s = new HashMap<>();
+        if (msg.has("colors") && msg.get("colors").isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : msg.getAsJsonObject("colors").entrySet()) {
+                Integer rgb = COLORS.containsKey(e.getKey()) ? hex(text(e.getValue())) : null;
+                if (rgb != null) c.put(e.getKey(), rgb);
+            }
+        }
+        if (msg.has("sizes") && msg.get("sizes").isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : msg.getAsJsonObject("sizes").entrySet()) {
+                int[] range = SIZES.get(e.getKey());
+                if (range == null || !e.getValue().isJsonPrimitive() || !e.getValue().getAsJsonPrimitive().isNumber()) continue;
+                s.put(e.getKey(), Math.clamp(e.getValue().getAsInt(), range[1], range[2]));
+            }
+        }
+        Map<String, String> t = new HashMap<>();
+        if (msg.has("texts") && msg.get("texts").isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : msg.getAsJsonObject("texts").entrySet()) {
+                String v = text(e.getValue());
+                if (v != null && t.size() < MAX_TEXTS) t.put(e.getKey(), v.length() > MAX_TEXT ? v.substring(0, MAX_TEXT) : v);
+            }
+        }
+        List<Tab> own = new ArrayList<>();
+        if (msg.has("tabs") && msg.get("tabs").isJsonArray()) {
+            for (JsonElement e : msg.getAsJsonArray("tabs")) {
+                if (!e.isJsonObject() || own.size() >= 7) continue;
+                JsonObject o = e.getAsJsonObject();
+                String id = text(o.get("id")), label = text(o.get("label"));
+                List<String> rows = words(o.get("rows"));
+                if (id != null && label != null && !rows.isEmpty()) own.add(new Tab(id, label, rows));
+            }
+        }
+        List<String> order = words(msg.get("panel"));
+        colors = Map.copyOf(c);
+        sizes = Map.copyOf(s);
+        texts = Map.copyOf(t);
+        tabs = own.isEmpty() ? TABS : List.copyOf(own);
+        panel = order.isEmpty() ? PANEL : order;
+    }
+
+    private static List<String> words(JsonElement e) {
+        List<String> out = new ArrayList<>();
+        if (e != null && e.isJsonArray()) for (JsonElement w : e.getAsJsonArray()) {
+            String v = text(w);
+            if (v != null && out.size() < 40) out.add(v);
+        }
+        return List.copyOf(out);
+    }
+
+    public static String text(String key, String fallback) {
+        return texts.getOrDefault(key, fallback);
+    }
+
+    public static List<Tab> tabs() {
+        return tabs;
+    }
+
+    public static List<String> panel() {
+        return panel;
+    }
+
+    public static int size(String name) {
+        Integer v = sizes.get(name);
+        return v != null ? v : SIZES.get(name)[0];
+    }
+
+    public static float share(String name) {
+        return size(name) / 100f;
+    }
+
+    public static int color(String name) {
+        return color(name, "text");
+    }
+
+    public static int color(String name, String fallback) {
+        Integer v = name == null ? null : colors.get(name);
+        if (v == null) v = hex(name);
+        return v != null ? v : colors.get(fallback);
+    }
+
+    static Integer hex(String s) {
+        if (s == null || !s.matches("#[0-9A-Fa-f]{6}")) return null;
+        return Integer.parseInt(s.substring(1), 16);
+    }
+
+    private static String text(JsonElement e) {
+        return e != null && e.isJsonPrimitive() ? e.getAsString() : null;
+    }
+}

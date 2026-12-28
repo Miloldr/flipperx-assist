@@ -72,14 +72,16 @@ public final class AssistState {
         }
     }
 
-    public record Cue(String above, String countdown, String button, String action, String detail, String blocked) {
-        static final Cue NONE = new Cue("", "", "", "", "", "");
+    public record Cue(String above, String countdown, String button, String action, String detail, String blocked,
+                      String menu, String world) {
+        static final Cue NONE = new Cue("", "", "", "", "", "", "", "");
 
         static Cue from(com.google.gson.JsonElement e) {
             if (e == null || !e.isJsonObject()) return NONE;
             JsonObject o = e.getAsJsonObject();
             return new Cue(Step.str(o, "above", ""), Step.str(o, "wait", ""), Step.str(o, "button", ""),
-                    Step.str(o, "action", ""), Step.str(o, "detail", ""), Step.str(o, "blocked", ""));
+                    Step.str(o, "action", ""), Step.str(o, "detail", ""), Step.str(o, "blocked", ""),
+                    Step.str(o, "menu", ""), Step.str(o, "world", ""));
         }
     }
 
@@ -197,11 +199,9 @@ public final class AssistState {
     private volatile RunTime runTime = null;
     public record Goal(String label, double target, double progress, Double etaHours) {}
     private volatile Goal goal = null;
-    public record Limit(double used, double cap, double left, Double hoursLeft) {}
-    private volatile Limit limit = null;
     public record Finish(String label, String right, double solid, double light, boolean time) {}
     private volatile Finish finish = null;
-    public record Row(String label, String value, String right) {}
+    public record Cell(String text, String color) {}
 
     public record RunTime(double seconds, boolean ticking, long at, String left) {
         public double secondsAt(long now) {
@@ -223,7 +223,7 @@ public final class AssistState {
     }
 
     private volatile java.util.List<MenuLabel> menuLabels = java.util.List.of();
-    private volatile java.util.List<Row> rows = java.util.List.of();
+    private volatile java.util.List<Cell> cells = java.util.List.of();
     private volatile String cookieWarning = null;
     private volatile String notice = null;
     private volatile long noticeUntil = 0;
@@ -326,9 +326,8 @@ public final class AssistState {
         profitPerHour = null;
         runTime = null;
         goal = null;
-        limit = null;
         finish = null;
-        rows = java.util.List.of();
+        cells = java.util.List.of();
         cookieWarning = null;
         notice = null;
     }
@@ -340,9 +339,8 @@ public final class AssistState {
     public Double profitPerHour() { return profitPerHour; }
     public RunTime runTime() { return runTime; }
     public Goal goal() { return goal; }
-    public Limit limit() { return limit; }
     public Finish finish() { return finish; }
-    public java.util.List<Row> rows() { return rows; }
+    public java.util.List<Cell> cells() { return cells; }
 
     public com.google.gson.JsonArray serverSettings() { return serverSettings; }
     public int serverSettingsVersion() { return serverSettingsVersion; }
@@ -463,24 +461,16 @@ public final class AssistState {
                     f.has("light") ? f.get("light").getAsDouble() : 0,
                     f.has("time") && f.get("time").getAsBoolean());
         }
-        java.util.List<Row> rows = new java.util.ArrayList<>();
-        if (hud.has("rows") && hud.get("rows").isJsonArray()) {
-            for (var e : hud.getAsJsonArray("rows")) {
-                if (!e.isJsonObject()) continue;
-                JsonObject r = e.getAsJsonObject();
-                rows.add(new Row(text(r, "label"), text(r, "value"), text(r, "right")));
+        java.util.List<Cell> cells = new java.util.ArrayList<>();
+        if (hud.has("cells") && hud.get("cells").isJsonArray()) {
+            for (var e : hud.getAsJsonArray("cells")) {
+                if (!e.isJsonObject() || cells.size() >= 8) continue;
+                JsonObject c = e.getAsJsonObject();
+                String color = text(c, "color");
+                if (!text(c, "text").isBlank()) cells.add(new Cell(text(c, "text"), color.isBlank() ? "dim" : color));
             }
         }
-        this.rows = java.util.List.copyOf(rows);
-        this.limit = null;
-        if (hud.has("limit") && hud.get("limit").isJsonObject()) {
-            JsonObject l = hud.getAsJsonObject("limit");
-            this.limit = new Limit(
-                    l.get("used").getAsDouble(),
-                    l.get("cap").getAsDouble(),
-                    l.get("left").getAsDouble(),
-                    l.has("hours_left") && !l.get("hours_left").isJsonNull() ? l.get("hours_left").getAsDouble() : null);
-        }
+        this.cells = java.util.List.copyOf(cells);
     }
 
     private static String text(JsonObject o, String key) {

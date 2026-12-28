@@ -15,12 +15,14 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.zip.Deflater;
 
 public final class AssistSocket {
     public static final String ARRIVED = "_arrived_ms";
     private static final Gson GSON = new Gson();
-    private final URI endpoint;
+    private final Function<Boolean, URI> endpoint;
+    private int failed;
     private final Consumer<JsonObject> onMessage;
     private final Executor executor;
     private final AssistState state;
@@ -40,7 +42,7 @@ public final class AssistSocket {
     private Deflater deflater;
     private volatile long heardAt;
 
-    public AssistSocket(URI endpoint, AssistState state, Executor executor,
+    public AssistSocket(Function<Boolean, URI> endpoint, AssistState state, Executor executor,
                         Consumer<JsonObject> onMessage) {
         this.endpoint = endpoint;
         this.state = state;
@@ -61,11 +63,14 @@ public final class AssistSocket {
         connecting = true;
         long attempt = ++generation;
         http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10))
-                .buildAsync(endpoint, new Listener(attempt))
+                .buildAsync(endpoint.apply(failed / 2 % 2 == 1), new Listener(attempt))
                 .whenComplete((socket, error) -> {
+                    note(error == null);
                     if (error != null) dropped(attempt);
                 });
     }
+
+    private synchronized void note(boolean ok) { failed = ok ? 0 : failed + 1; }
 
     public synchronized boolean send(JsonObject payload) {
         if (!connected()) return false;

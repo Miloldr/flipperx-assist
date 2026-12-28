@@ -19,11 +19,9 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
 public final class VersionCheck {
-    private static final String ENDPOINT = System.getProperty("bzassist.dev") != null
-            ? "http://127.0.0.1:8000/public/assistmod/version"
-            : "https://api.flipperx.digital/public/assistmod/version";
+    private static final String ENDPOINT = Hosts.api("/public/assistmod/version");
 
-    public static final String PAGE = "https://flipperx.digital/assistmod";
+    public static final String PAGE = "https://" + Hosts.SITE + "/assistmod";
 
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).build();

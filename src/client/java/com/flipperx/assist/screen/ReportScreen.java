@@ -32,7 +32,7 @@ public final class ReportScreen extends Screen {
     private final ResultDialog dialog = new ResultDialog();
     private final List<Hit> hits = new ArrayList<>();
     private Report.Reminder reminder;
-    private boolean byPlayer, details, checkingLink;
+    private boolean byPlayer, details, checkingLink, dragging;
     private long requestedAt;
     private int flexStage;
 
@@ -257,7 +257,22 @@ public final class ReportScreen extends Screen {
             press(h.button());
             return true;
         }
-        return super.mouseClicked(event, doubled);
+        dragging = r.world() && Scene.drags();
+        return dragging || super.mouseClicked(event, doubled);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (!dragging || flexStage > 0 || dialog.open()) return super.mouseDragged(event, dx, dy);
+        Scene.drag(dx, dy, width);
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (!dragging) return super.mouseReleased(event);
+        dragging = false;
+        return true;
     }
 
     @Override

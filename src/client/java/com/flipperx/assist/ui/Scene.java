@@ -8,6 +8,8 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityAttachment;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
@@ -20,12 +22,13 @@ public final class Scene {
 
     private static final int SIDES = 24;
     private static final int[] TILTS = {0, 14, 32};
-    private static final float SEE = 16f;
+    private static final float SEE = 16f, DRAG = 270f, LOWEST = -20f, HIGHEST = 60f;
 
     private static CameraType before;
-    private static boolean hid, chosen, covered, culled = true;
-    private static float turn, yaw, pitch;
+    private static boolean hid, chosen, covered, other, culled = true;
+    private static float turn, yaw, pitch, dragYaw, dragPitch;
     private static Vec3 eye = Vec3.ZERO, camera = Vec3.ZERO;
+    private static Entity npc;
 
     private Scene() {}
 
@@ -33,13 +36,48 @@ public final class Scene {
         return before != null;
     }
 
-    public static float yaw() { return yaw; }
+    public static float yaw() { return yaw + dragYaw; }
 
-    public static float pitch() { return pitch; }
+    public static float pitch() { return pitch + dragPitch; }
+
+    public static boolean drags() { return on() && Style.size("camera_drag") == 1; }
+
+    public static void drag(double dx, double dy, int width) {
+        float k = DRAG / Math.max(1, width);
+        dragYaw = (dragYaw + (float) dx * k) % 360f;
+        float to = pitch + dragPitch + (float) dy * k;
+        dragPitch = Math.clamp(to, Math.min(LOWEST, pitch), Math.max(HIGHEST, pitch)) - pitch;
+    }
 
     public static float turn() { return turn; }
 
-    public static float distance() { return Style.size("camera_distance") / 10f; }
+    public static float distance() {
+        float far = Style.size("camera_distance") / 10f;
+        return npc == null ? far : far + Style.share("npc_distance") * npc.distanceTo(Minecraft.getInstance().player);
+    }
+
+    public static Vec3 focus(Entity self, Vec3 at) {
+        if (!chosen) npc = Style.size("camera_npc") == 1 ? npc(self) : null;
+        return npc == null ? at : at.add(npc.position().subtract(self.position()).scale(Style.share("npc_look")));
+    }
+
+    private static Entity npc(Entity self) {
+        Entity best = null;
+        int range = Style.size("npc_range");
+        for (Entity e : self.level().getEntities(self, self.getBoundingBox().inflate(range, 2, range)))
+            if (e instanceof LivingEntity && !label(e) && e.distanceTo(self) > 1 && (best == null || e.distanceTo(self) < best.distanceTo(self))
+                    && !self.level().getEntities(e, e.getBoundingBox().inflate(0.6, 3, 0.6), Scene::clicks).isEmpty()) best = e;
+        return best;
+    }
+
+    private static boolean clicks(Entity e) {
+        return label(e) && e.hasCustomName() && e.getCustomName().getString().contains("CLICK");
+    }
+
+    private static float toNpc() {
+        Vec3 d = npc.position().subtract(Minecraft.getInstance().player.position());
+        return (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+    }
 
     public static boolean walls() { return Style.size("camera_walls") == 1; }
 
@@ -53,6 +91,7 @@ public final class Scene {
         culled = mc.smartCull;
         before = mc.options.getCameraType();
         chosen = false;
+        dragYaw = dragPitch = 0f;
         mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
     }
 
@@ -106,6 +145,13 @@ public final class Scene {
         float base = Style.size("camera_pitch");
         yaw = front;
         pitch = base;
+        if (npc != null) {
+            float line = toNpc() + 180f, side = Style.size("npc_side"), one = line + side, two = line - side;
+            other = false;
+            yaw = score(self, one, pitch, zoom.at(one, pitch)) >= score(self, two, pitch, zoom.at(two, pitch)) ? one : two;
+            other = yaw == two;
+            return;
+        }
         if (Style.size("camera_free") == 0) return;
         double best = Double.NEGATIVE_INFINITY;
         for (int tilt : TILTS) {
@@ -149,6 +195,8 @@ public final class Scene {
         if (e == null || self == null || e == self || e == self.getVehicle()) return false;
         int mode = Style.size("hide_others");
         boolean label = label(e);
+        if (npc != null && mode != 2 && (e == npc || label && Style.size("hide_names") == 0
+                && npc.getBoundingBox().inflate(0.6, 3, 0.6).intersects(e.getBoundingBox()))) return false;
         if (mode == 2 || label && Style.size("hide_names") == 1) return true;
         if (mode == 0) return false;
         if (!label) return blocks(e, self, 0.9);
@@ -181,11 +229,15 @@ public final class Scene {
             state.nameTag = null;
             state.scoreText = null;
         }
+        if (e == Minecraft.getInstance().player && Style.size("hide_names") == 0 && Style.size("own_name") == 1) {
+            state.nameTag = e.getDisplayName();
+            state.nameTagAttachment = e.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, e.getYRot());
+        }
         if (e == Minecraft.getInstance().player && chosen && Style.size("turn_player") == 1
                 && state instanceof LivingEntityRenderState body) {
             float side = Style.size("player_turn"), head = Math.clamp(side, -50f, 50f);
-            body.bodyRot = yaw + 180f + side;
-            body.yRot = -head;
+            body.bodyRot = npc != null ? toNpc() + (other ? 1 : -1) * Style.size("npc_turn") : yaw + 180f + side;
+            body.yRot = npc != null ? 0f : -head;
             body.xRot = 0f;
         }
     }

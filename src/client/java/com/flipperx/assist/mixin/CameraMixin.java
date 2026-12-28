@@ -30,7 +30,7 @@ public abstract class CameraMixin {
     @Inject(method = "alignWithEntity", at = @At("TAIL"), require = 0)
     private void bzassist$summary(float partial, CallbackInfo ci) {
         if (!Scene.on() || entity == null) return;
-        Vec3 eye = entity.getEyePosition(partial).add(0, Scene.height(), 0);
+        Vec3 eye = Scene.focus(entity, entity.getEyePosition(partial).add(0, Scene.height(), 0));
         setPosition(eye);
         Scene.frame(entity, eye, entity.getViewYRot(partial) + 180f, (yaw, pitch) -> {
             setRotation(yaw, pitch);

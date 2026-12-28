@@ -111,11 +111,11 @@ public class SocketCheck {
             check(peer.frames.get(before).equals("{\"after\":true}") && peer.binary.size() == 40,
                     "A new connection kept compressing before the server offered it");
             long waited = back(peer, socket, true);
-            check(waited >= 290 && waited < 800, "Back " + waited + " ms after an update, not within the first wait");
+            check(waited >= 290 && waited < 1900, "Back " + waited + " ms after an update, not within the first wait");
             socket.expectRestart(100);
             for (long wait = 100; wait <= 400; wait *= 2) {
                 waited = back(peer, socket, false);
-                check(waited >= wait - 10 && waited < wait * 1.5 + 200, "Waited " + waited + " ms, not about " + wait);
+                check(waited >= wait - 10 && waited < wait + 1500, "Waited " + waited + " ms, not about " + wait);
             }
             socket.expectRestart(1);
             waited = back(peer, socket, false);

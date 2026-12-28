@@ -57,6 +57,8 @@ public final class AssistHud {
     private static final float DELTA_MS = 2200f;
 
     private static final SlotHighlight HIGHLIGHT = new SlotHighlight();
+    private static final Step SLOW = new Step("wait", "", -1, "left", "Slow connection.", "Waiting for the next step.",
+            null, null, null, null, AssistState.SignOf.NONE, 0, java.util.Map.of());
 
     private static boolean dragging = false;
     private static int dragDx, dragDy;
@@ -77,6 +79,10 @@ public final class AssistHud {
     private static long deltaAt;
 
     private record Line(FormattedCharSequence text, int color) {}
+
+    static Step shown(AssistState state) {
+        return state.running() && state.slow() ? SLOW : state.step();
+    }
 
     static float stepAlpha(long since, long now) {
         if (since == 0) return 1f;
@@ -122,10 +128,10 @@ public final class AssistHud {
         }
         int width = beside ? room : full;
         int inner = width - PAD * 2;
-        Step step = state.step();
+        Step step = shown(state);
 
         // Keep the same line wrapping and icon space until the next real step.
-        long dimSince = running ? state.dimSince() : 0;
+        long dimSince = running && step != SLOW ? state.dimSince() : 0;
         float stepAlpha = stepAlpha(dimSince, now);
         String title = running ? headline(step) : "Bazaar Assist";
         String detail = running ? detail(step) : null;

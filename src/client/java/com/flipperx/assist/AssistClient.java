@@ -79,6 +79,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -134,6 +135,11 @@ public class AssistClient implements ClientModInitializer {
     private static final long RELINK_MS = 30_000;
     private static final long STOP_RESEND_MS = 60_000;
     private long relinkUntil;
+    private static final long SLOW_MS = 3_000;
+    private static final long SILENT_MS = 10_000;
+    private static final long SILENT_SPREAD_MS = 3_000;
+    private static final long UNANSWERED_MS = 30_000;
+    private long silentLimit = SILENT_MS;
     private long stopHeldUntil;
     private final Reports reports = new Reports();
     private final Lag lag = new Lag();
@@ -426,6 +432,7 @@ public class AssistClient implements ClientModInitializer {
             authSent = false;
             linkSent = false;
             reports.reset();
+            silentLimit = SILENT_MS + ThreadLocalRandom.current().nextLong(SILENT_SPREAD_MS);
             discardStep = false;
             prefetch = null;
             aheadSeq = -1;
@@ -1287,7 +1294,12 @@ public class AssistClient implements ClientModInitializer {
         AssistState.Step shown = STATE.step();
         if (shown.isClick()) STATE.current(targetMatches(shown, acceptedSlotName));
         boolean pipelined = reports.waiting();
-        if (pipelined && now - lastTickAt > 30_000) socket.close();
+        long silent = reports.silentMs(now);
+        if (silent > UNANSWERED_MS || STATE.running() && Math.min(silent, socket.quietMs(now)) > silentLimit) {
+            socket.close();
+            return;
+        }
+        STATE.slow(silent > SLOW_MS && (!STATE.showTarget() || screenContext() != acceptedContext));
         if (recheckAt > 0 && now >= recheckAt) {
             recheckAt = 0;
             forceReport = true;
@@ -1328,7 +1340,7 @@ public class AssistClient implements ClientModInitializer {
         reportedContext = context;
         reportedSlotNames = names;
         fillerSince = 0;
-        reports.sent(seq, context);
+        reports.sent(seq, context, now);
     }
 
     private void noteHeld(boolean changed, int hash, int why) {
@@ -1655,6 +1667,7 @@ public class AssistClient implements ClientModInitializer {
                     long arrived = msg.has(AssistSocket.ARRIVED) ? msg.get(AssistSocket.ARRIVED).getAsLong() : 0;
                     lag.answer(seq, arrived > 0 ? System.currentTimeMillis() - arrived : 0);
                 }
+                reports.heard(seq, System.currentTimeMillis());
                 if (reports.stale(seq)) {
                     if (!discardStep && STATE.running() && seq > aheadSeq) {
                         notePrefetch(msg, answered, false);

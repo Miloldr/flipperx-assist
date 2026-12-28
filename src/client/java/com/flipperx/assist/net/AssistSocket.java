@@ -38,6 +38,7 @@ public final class AssistSocket {
     private static final long RESTART_WINDOW_MS = 180_000;
     private CompletableFuture<?> sends = CompletableFuture.completedFuture(null);
     private Deflater deflater;
+    private volatile long heardAt;
 
     public AssistSocket(URI endpoint, AssistState state, Executor executor,
                         Consumer<JsonObject> onMessage) {
@@ -52,6 +53,8 @@ public final class AssistSocket {
     }
 
     public synchronized long generation() { return generation; }
+
+    public long quietMs(long now) { return now - heardAt; }
 
     public synchronized void connect() {
         if (connecting || connected() || System.currentTimeMillis() < retryAt) return;
@@ -156,6 +159,7 @@ public final class AssistSocket {
             synchronized (AssistSocket.this) {
                 if (attempt != generation) { socket.abort(); return; }
                 ws = socket;
+                heardAt = System.currentTimeMillis();
                 connecting = false;
                 backoffMs = 1000;
                 sends = CompletableFuture.completedFuture(null);
@@ -166,6 +170,7 @@ public final class AssistSocket {
 
         @Override
         public CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
+            heardAt = System.currentTimeMillis();
             partial.append(data);
             if (last) {
                 String whole = partial.toString();

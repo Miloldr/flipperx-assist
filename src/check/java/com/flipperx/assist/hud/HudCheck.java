@@ -50,6 +50,17 @@ public class HudCheck {
         check(state.showTarget(), "Keep the target for repeated clicks");
         state.receiveStep(order, false);
         state.targetClicked();
+        state.slow(true);
+        check(AssistHud.shown(state).label().equals("Slow connection.") && state.step() == order,
+                "A long wait says so and keeps the step");
+        state.receiveStep(order, false);
+        check(AssistHud.shown(state) == order, "The next step takes the line away");
+        state.slow(true);
+        state.disconnected();
+        check(AssistHud.shown(state) == Step.NONE, "Offline is not a slow connection");
+        state.running(true);
+        state.receiveStep(order, false);
+        state.targetClicked();
         state.disconnected();
         check(state.dimSince() == 0 && !state.showTarget(), "Disconnect clears the transition");
     }

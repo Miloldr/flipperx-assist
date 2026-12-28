@@ -186,6 +186,7 @@ public final class AssistState {
     private volatile long stepSince = 0;
     private volatile boolean current;
     private volatile boolean awaitingStep;
+    private volatile boolean slow;
     private volatile long dimSince;
     private volatile boolean running = false;
     private volatile com.google.gson.JsonArray serverSettings = new com.google.gson.JsonArray();
@@ -258,6 +259,7 @@ public final class AssistState {
         current = next != Step.NONE;
         awaitingStep = false;
         dimSince = 0;
+        slow = false;
     }
 
     public boolean current() { return current; }
@@ -281,6 +283,8 @@ public final class AssistState {
 
     public boolean showTarget() { return current && !awaitingStep; }
     public long dimSince() { return dimSince; }
+    public boolean slow() { return slow; }
+    public void slow(boolean value) { slow = value; }
 
     public void receiveStep(Step incoming, boolean pending) {
         if (!pending || step == Step.NONE) set(incoming);

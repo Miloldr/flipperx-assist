@@ -10,6 +10,7 @@ public final class Reports {
     private boolean waiting;
     private long sent;
     private long answered;
+    private long waitingSince;
     private final Map<Long, Integer> contexts = new HashMap<>();
 
     public void reset() {
@@ -17,6 +18,7 @@ public final class Reports {
         waiting = false;
         sent = 0;
         answered = 0;
+        waitingSince = 0;
         contexts.clear();
     }
 
@@ -45,8 +47,17 @@ public final class Reports {
         return sent + 1;
     }
 
-    public void sent(long seq, int context) {
+    public long silentMs(long now) {
+        return waitingSince == 0 ? 0 : Math.max(0, now - waitingSince);
+    }
+
+    public void heard(long seq, long now) {
+        if (waitingSince != 0) waitingSince = seq >= 0 && seq < sent ? now : 0;
+    }
+
+    public void sent(long seq, int context, long now) {
         waiting = true;
+        if (waitingSince == 0) waitingSince = now;
         if (!numbered) return;
         sent = seq;
         contexts.put(seq, context);

@@ -37,7 +37,11 @@ public final class ReportScreen extends Screen {
     private int flexStage;
 
     public ReportScreen(Report report) {
-        super(Component.literal(report.passive() ? "Passive check in" : "Session summary"));
+        super(Component.literal(switch (report.kind()) {
+            case SESSION -> "Session summary";
+            case PASSIVE -> "Passive check in";
+            case PAGE -> "Bazaar Assist";
+        }));
         r = report;
         reminder = report.reminder();
     }
@@ -68,6 +72,7 @@ public final class ReportScreen extends Screen {
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         int end = margin() + column();
+        if (!r.world()) g.fill(0, 0, width, height, AssistHud.argb(Style.color("shade"), Style.share("menu_shade") * appear()));
         Draw.shade(g, width, height, end * 6 / 10, Math.min(width, end + (width - end) / 2),
                 Style.share("shade_alpha") * appear());
     }
@@ -160,7 +165,11 @@ public final class ReportScreen extends Screen {
             }
             case "flex" -> dialog.post(r.flex(), () -> { if (Flex.press(r.flex())) flexStage = 1; });
             case "reminder" -> requestReminder(client);
-            case "tell" -> { if (client != null) client.command(b.value()); }
+            case "tell" -> {
+                if (client == null) return;
+                if (b.ask().isBlank()) client.command(b.value());
+                else dialog.show(b.label(), b.ask(), "", b.label(), () -> client.command(b.value()));
+            }
             default -> { }
         }
     }
@@ -200,12 +209,18 @@ public final class ReportScreen extends Screen {
     protected void init() {
         super.init();
         byPlayer = false;
-        Scene.open();
+        if (r.world()) {
+            Scene.aim(margin() + column(), width, height);
+            Scene.open();
+        }
         Scene.hideHud();
         AssistClient client = AssistClient.get();
         if (client == null) return;
-        if (r.passive()) client.passiveShown();
-        else client.summaryShown();
+        switch (r.kind()) {
+            case SESSION -> client.summaryShown();
+            case PASSIVE -> client.passiveShown();
+            case PAGE -> client.pageShown();
+        }
     }
 
     @Override
@@ -220,10 +235,10 @@ public final class ReportScreen extends Screen {
         if (flexStage != 0) Flex.cancel();
         AssistClient client = AssistClient.get();
         if (client != null) {
-            if (r.passive()) {
-                if (!byPlayer) client.passivePushedOff();
-            } else if (byPlayer || !client.summaryPushedOff()) {
-                client.summaryClosed();
+            switch (r.kind()) {
+                case SESSION -> { if (byPlayer || !client.summaryPushedOff()) client.summaryClosed(); }
+                case PASSIVE -> { if (!byPlayer) client.passivePushedOff(); }
+                case PAGE -> { if (byPlayer || !client.pagePushedOff()) client.pageClosed(r.id()); }
             }
         }
         super.removed();
@@ -255,7 +270,7 @@ public final class ReportScreen extends Screen {
             return true;
         }
         boolean held = event.hasControlDown() || event.hasControlDownWithQuirk() || event.hasAltDown();
-        if (r.passive() || Compat.isModifierKey(event.key()) || held) return super.keyPressed(event);
+        if (r.kind() != Report.Kind.SESSION || Compat.isModifierKey(event.key()) || held) return super.keyPressed(event);
         AssistClient client = AssistClient.get();
         if (client != null && client.handleKey(event)) {
             onClose();

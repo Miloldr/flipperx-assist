@@ -32,8 +32,8 @@ public class LookCheck {
         for (String c : new String[]{"bz Enchanted Raw Fish", "warp forge", "managebazaarorders", "viewauction 1", "ahs Hyperion"})
             check(Commands.sends(c), "Sends /" + c);
         for (String c : new String[]{"pay Someone 1b", "trade Someone", "coopadd Someone", "msg Someone hi", "p join x", "", "bz\nop",
-                "flipperx start"}) check(!Commands.sends(c), "Does not send /" + c);
-        check(Commands.clicks("/flipperx coop") && Commands.clicks("/bz x") && !Commands.clicks("/pay x 1"), "Chat buttons follow the same list");
+                "flipperx start", "assist start"}) check(!Commands.sends(c), "Does not send /" + c);
+        check(Commands.clicks("/assist coop") && Commands.clicks("/flipperx coop") && Commands.clicks("/bz x") && !Commands.clicks("/pay x 1"), "Chat buttons follow the same list");
 
         Style.apply(json("""
                 {"colors":{"good":"#00AA00","bad":"red","nope":"#123456"},
@@ -46,7 +46,7 @@ public class LookCheck {
         check("Return".equals(Style.text("page.back", "Back")) && "x".equals(Style.text("other", "x")), "Texts replace the jar's");
         check(Style.tabs().size() == 1 && Style.panel().getFirst().equals("goal"), "Order and tabs follow the server");
         Style.apply(new JsonObject());
-        check(Style.color("good") == 0x55FF55 && Style.tabs().size() == 5 && Style.panel().size() == 4, "An empty look is the jar's own");
+        check(Style.color("good") == 0x55FF55 && Style.tabs().size() == 5 && Style.panel().size() == 5, "An empty look is the jar's own");
 
         Blocks b = Blocks.from(JsonParser.parseString("""
                 [{"type":"row","left":["Hi",{"coins":5000000,"sign":true,"color":"good"}],"scale":99},

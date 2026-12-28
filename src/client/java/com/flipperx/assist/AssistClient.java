@@ -216,6 +216,9 @@ public class AssistClient implements ClientModInitializer {
     private long summaryAt;
     private int summaryReopens;
     private Report lastPassive;
+    private Report page;
+    private long pageOpenUntil;
+    private int pageReopens;
     private long passiveOpenUntil;
     private long passiveAt;
     private int passiveReopens;
@@ -458,7 +461,7 @@ public class AssistClient implements ClientModInitializer {
         maybeOpenSettings(client);
         if (authBlocked) return;
         if (config.tokenFor(uuid) == null && pendingLinkUuid == null) {
-            STATE.status("Sign in with /flipperx login for Bazaar tips and profit history.");
+            STATE.status("Sign in with /assist login for Bazaar tips and profit history.");
         } else if (skyBlock || pendingLinkUuid != null) {
             socket.connect();
         }
@@ -585,7 +588,7 @@ public class AssistClient implements ClientModInitializer {
         notedVersion = true;
         String now = VersionCheck.current();
         if (Updater.failure() != null) {
-            chat(Component.literal("FlipperX failed to update automatically, ")
+            chat(Component.literal("Bazaar Assist failed to update automatically, ")
                     .append(Chat.link("[download]", VersionCheck.PAGE))
                     .append(" and replace the old mod manually."));
         } else if (Updater.lateVersion() != null) {
@@ -608,7 +611,7 @@ public class AssistClient implements ClientModInitializer {
         MutableComponent line = Component.literal("Version " + release.version() + " is out, you have "
                 + VersionCheck.current() + ". ");
         if (Updater.available() && release.installable()) {
-            chat(line.append(Chat.button("[Update]", "/flipperx update"))
+            chat(line.append(Chat.button("[Update]", "/assist update"))
                     .append(" downloads it now, and it installs when you close Minecraft."));
         } else {
             chat(line.append("Download it from ")
@@ -690,15 +693,15 @@ public class AssistClient implements ClientModInitializer {
         nextReminderAt = now + REMINDER_EVERY_MS;
         chat(Component.literal("Sign in for live Bazaar tips and profit history.")
                 .append(Component.literal("\nNo Microsoft sign-in or code needed.\n").withStyle(net.minecraft.ChatFormatting.GRAY))
-                .append(Chat.button("[Open bazaarassist.com]", "/flipperx login open"))
+                .append(Chat.button("[Open bazaarassist.com]", "/assist login open"))
                 .append(" ")
-                .append(Chat.button("[Not now]", "/flipperx reminders later").withStyle(net.minecraft.ChatFormatting.GRAY)));
+                .append(Chat.button("[Not now]", "/assist reminders later").withStyle(net.minecraft.ChatFormatting.GRAY)));
     }
 
     public void dismissLogin() {
         if (config.tokenFor(currentUuid()) != null || loginDismissed) return;
         loginDismissed = true;
-        chat("When you're ready, run /flipperx login.");
+        chat("When you're ready, run /assist login.");
     }
 
     private void greet(String uuid) {
@@ -1223,10 +1226,38 @@ public class AssistClient implements ClientModInitializer {
         config.save();
         nextReminderAt = 0;
         chat(on ? "Login reminders are back on."
-                : "No more login reminders. /flipperx reminders on turns them back on.");
+                : "No more login reminders. /assist reminders on turns them back on.");
+    }
+
+    private void maybeOpenPage() {
+        if (page == null || pageOpenUntil == 0) return;
+        if (System.currentTimeMillis() > pageOpenUntil) pageOpenUntil = 0;
+        else if (GameUtil.currentScreen() == null && !STATE.running()) Compat.setScreen(new ReportScreen(page));
+    }
+
+    public void pageShown() {
+        pageOpenUntil = 0;
+    }
+
+    public boolean pagePushedOff() {
+        if (page == null || pageReopens >= SUMMARY_REOPENS) return false;
+        pageReopens++;
+        pageOpenUntil = System.currentTimeMillis() + SUMMARY_WAIT_MS;
+        return true;
+    }
+
+    public void pageClosed(String id) {
+        page = null;
+        if (id == null || !STATE.linked() || !socket.connected()) return;
+        JsonObject o = new JsonObject();
+        o.addProperty("type", "page_closed");
+        o.addProperty("id", id);
+        socket.send(o);
     }
 
     private void maybeOpenSummary() {
+        maybeOpenPage();
+        if (GameUtil.currentScreen() != null) return;
         if (passiveAt >= summaryAt) {
             if (!maybeOpenPassive()) maybeOpenSession();
         } else if (!maybeOpenSession()) {
@@ -1586,7 +1617,7 @@ public class AssistClient implements ClientModInitializer {
                 URI uri = Hosts.parse(url);
                 boolean trusted = Hosts.login(uri);
                 if (uri == null || !trusted && !Hosts.DEV) {
-                    chat("Couldn't open the FlipperX link. Run /flipperx login to retry.");
+                    chat("Couldn't open the link. Run /assist login to retry.");
                     return;
                 }
                 if (open && trusted && Compat.openUri(uri)) {
@@ -1654,7 +1685,7 @@ public class AssistClient implements ClientModInitializer {
                 if (reason.contains("token")) config.clearToken(currentUuid());
                 authBlocked = true;
                 socket.close();
-                STATE.status(reason + (reason.contains("banned") ? "." : ". Run /flipperx login to reconnect."));
+                STATE.status(reason + (reason.contains("banned") ? "." : ". Run /assist login to reconnect."));
                 chat("§c" + STATE.status());
             }
             case "step" -> {
@@ -1732,7 +1763,7 @@ public class AssistClient implements ClientModInitializer {
                 }
             }
             case "summary" -> {
-                lastSummary = Report.from(msg, false);
+                lastSummary = Report.from(msg, Report.Kind.SESSION);
                 summaryAt = System.currentTimeMillis();
                 summaryReopens = 0;
                 summaryOpenUntil = summaryAt + SUMMARY_WAIT_MS;
@@ -1746,10 +1777,15 @@ public class AssistClient implements ClientModInitializer {
                     screen.reminder(Report.Reminder.from(msg));
             }
             case "passive_summary" -> {
-                lastPassive = Report.from(msg, true);
+                lastPassive = Report.from(msg, Report.Kind.PASSIVE);
                 passiveAt = System.currentTimeMillis();
                 passiveReopens = 0;
                 passiveOpenUntil = passiveAt + SUMMARY_WAIT_MS;
+            }
+            case "page" -> {
+                page = Report.from(msg, Report.Kind.PAGE);
+                pageReopens = 0;
+                pageOpenUntil = System.currentTimeMillis() + SUMMARY_WAIT_MS;
             }
             case "message" -> {
                 if (msg.has("restart") && msg.get("restart").getAsBoolean()) {
@@ -1815,7 +1851,7 @@ public class AssistClient implements ClientModInitializer {
         long now = System.currentTimeMillis();
         if (linked && !authBlocked && pendingLinkUuid == null && now > relinkUntil) {
             relinkUntil = now + RELINK_MS;
-            chat("This account is already linked. Run /flipperx login again for a new link.");
+            chat("This account is already linked. Run /assist login again for a new link.");
             return;
         }
         relinkUntil = 0;
@@ -1854,7 +1890,7 @@ public class AssistClient implements ClientModInitializer {
         linkSent = false;
         authBlocked = false;
         STATE.reset();
-        STATE.status("Sign in with /flipperx login for Bazaar tips and profit history.");
+        STATE.status("Sign in with /assist login for Bazaar tips and profit history.");
         authSent = false;
         justLinked = false;
         STATE.running(false);
@@ -2206,6 +2242,11 @@ public class AssistClient implements ClientModInitializer {
         return serverCommands;
     }
 
+    public void moved(String args) {
+        String now = "/assist" + (args.isBlank() ? "" : " " + args.trim());
+        chat(Component.literal("Use ").append(Chat.button(now, now)).append(" instead."));
+    }
+
     public void command(String args) {
         if (!STATE.linked() || !socket.connected()) {
             chat("§e" + STATE.status());
@@ -2282,21 +2323,26 @@ public class AssistClient implements ClientModInitializer {
     }
 
     public void printHelp() {
-        chat("§e/flipperx help §7how Assist works");
-        chat("§e/flipperx login §7link this account   §e/flipperx start §7or §e" + keyName(startKey) + " §7begin");
-        chat("§e/flipperx hud reset §7restore the panel position");
-        chat("§e/flipperx settings §7slot highlight, sign helpers, autocommand and the rest");
-        chat("§e/flipperx goal 1b Hyperion §7save toward something   §e/flipperx goal clear §7drop it");
-        chat("§e/flipperx finish 45min §7or §e25m §7sell everything off by then   §e/flipperx finish §7now");
-        chat("§e/flipperx summary §7the last session and passive summary again");
-        chat("§e/flipperx update §7download the latest version");
-        chat("§e/flipperx stop §7or §e" + keyName(stopKey) + " §7pause   §e/flipperx logout §7unlink");
-        chat("§e/flipperx break §7stop for now, get told when to come back");
-        chat("§e/flipperx warmup §7set bigger buy orders up now, flip once they've filled");
-        chat("§e/flipperx passive §7or §e" + keyName(passiveKey) + " §7set up passive flips, or check up on them");
-        chat("§e/flipperx notify off §7no more reminders to come back");
-        chat("§e/flipperx reminders off §7no login reminders while logged out");
-        chat("§e/flipperx feedback §7tell us what you think   §e/flipperx discord §7questions and bug reports");
+        if (!Style.help().isEmpty()) {
+            for (String line : Style.help()) chat(line.replace("{start}", keyName(startKey))
+                    .replace("{stop}", keyName(stopKey)).replace("{passive}", keyName(passiveKey)));
+            return;
+        }
+        chat("§e/assist help §7how Assist works");
+        chat("§e/assist login §7link this account   §e/assist start §7or §e" + keyName(startKey) + " §7begin");
+        chat("§e/assist hud reset §7restore the panel position");
+        chat("§e/assist settings §7slot highlight, sign helpers, autocommand and the rest");
+        chat("§e/assist goal 1b Hyperion §7save toward something   §e/assist goal clear §7drop it");
+        chat("§e/assist finish 45min §7or §e25m §7sell everything off by then   §e/assist finish §7now");
+        chat("§e/assist summary §7the last session and passive summary again");
+        chat("§e/assist update §7download the latest version");
+        chat("§e/assist stop §7or §e" + keyName(stopKey) + " §7pause   §e/assist logout §7unlink");
+        chat("§e/assist break §7stop for now, get told when to come back");
+        chat("§e/assist warmup §7set bigger buy orders up now, flip once they've filled");
+        chat("§e/assist passive §7or §e" + keyName(passiveKey) + " §7set up passive flips, or check up on them");
+        chat("§e/assist notify off §7no more reminders to come back");
+        chat("§e/assist reminders off §7no login reminders while logged out");
+        chat("§e/assist feedback §7tell us what you think   §e/assist discord §7questions and bug reports");
     }
 
     private static String keyName(KeyMapping key) {

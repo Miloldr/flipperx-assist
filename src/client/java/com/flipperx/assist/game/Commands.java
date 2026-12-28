@@ -7,7 +7,7 @@ public final class Commands {
     private static final Set<String> SENDS = Set.of("bz", "bazaar", "managebazaarorders", "ah", "ahs", "viewauction",
             "recipe", "viewrecipe", "viewstash", "pickupstash", "warp", "hub", "is", "craft", "call", "sbmenu",
             "sacks", "hb", "hotbar", "pets", "skyblock", "lobby", "l", "ec", "storage", "bank");
-    private static final String OWN = "flipperx";
+    private static final Set<String> OWN = Set.of("assist", "flipperx");
 
     private Commands() {}
 
@@ -19,7 +19,7 @@ public final class Commands {
 
     public static boolean clicks(String command) {
         String plain = command != null && command.startsWith("/") ? command.substring(1) : command;
-        return sends(plain) || plain != null && OWN.equals(first(plain));
+        return sends(plain) || plain != null && OWN.contains(first(plain));
     }
 
     private static String first(String command) {

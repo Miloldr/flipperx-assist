@@ -93,7 +93,7 @@ public final class SettingsScreen extends Screen {
         }
 
         Item wide() { wide = true; return this; }
-        Item help(String text) { help = text; return this; }
+        Item help(String text) { help = Style.text("help." + id, text); return this; }
         Item off() { live = false; return this; }
     }
 
@@ -472,7 +472,7 @@ public final class SettingsScreen extends Screen {
                 confirmReset = !confirmReset;
             });
         }
-        button(g, "Done", resets ? r0 : bodyX0, bodyX1, true, mx, my, step -> onClose());
+        button(g, Style.text("settings.done", "Done"), resets ? r0 : bodyX0, bodyX1, true, mx, my, step -> onClose());
     }
 
     private void button(GuiGraphicsExtractor g, String label, int x0, int x1, boolean main, int mx, int my, IntConsumer action) {

@@ -6,6 +6,8 @@
   "compatibilityLevel": "JAVA_${java_version}",
   "client": [
     "CameraMixin",
+    "EntityShownMixin",
+    "EntityStateMixin",
     "ChatScreenMixin",
     "CommandSuggestionsMixin",
     "MenuPacketMixin",

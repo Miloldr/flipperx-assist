@@ -62,12 +62,12 @@ public class ChatLinkCheck {
         }
 
         System.out.println("the prefix:");
-        eq("names the product", message.getString().startsWith("[FlipperX Assist] "), true);
+        eq("names the product", message.getString().startsWith("[Bazaar Assist] "), true);
 
         System.out.println("buttons run the client command:");
-        Component button = Chat.button("[stop these reminders]", "/flipperx reminders off");
+        Component button = Chat.button("[stop these reminders]", "/assist reminders off");
         ClickEvent click = button.getStyle().getClickEvent();
-        eq("run command", click instanceof ClickEvent.RunCommand r ? r.command() : click, "/flipperx reminders off");
+        eq("run command", click instanceof ClickEvent.RunCommand r ? r.command() : click, "/assist reminders off");
 
         System.out.println("short url:");
         eq("scheme dropped", Chat.shortUrl("https://flipperx.digital/assistmod"), "flipperx.digital/assistmod");

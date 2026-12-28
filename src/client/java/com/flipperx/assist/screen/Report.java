@@ -14,8 +14,11 @@ import com.google.gson.JsonObject;
 
 import java.util.List;
 
-public record Report(boolean passive, Blocks head, Blocks foot, List<Button> side, Blocks details,
-                     Flex.Offer flex, Reminder reminder, String shareId, String shareUrl, boolean sells) {
+public record Report(Kind kind, Blocks head, Blocks foot, List<Button> side, Blocks details,
+                     Flex.Offer flex, Reminder reminder, String shareId, String shareUrl, boolean sells,
+                     String id, boolean world) {
+    public enum Kind { SESSION, PASSIVE, PAGE }
+
     public record Reminder(String label, String url, boolean enabled, boolean retry) {
         public static Reminder from(JsonObject o) {
             String label = str(o, "label");
@@ -23,17 +26,19 @@ public record Report(boolean passive, Blocks head, Blocks foot, List<Button> sid
         }
     }
 
-    public static Report from(JsonObject o, boolean passive) {
+    public static Report from(JsonObject o, Kind kind) {
+        boolean passive = kind == Kind.PASSIVE;
         JsonObject page = o.has("page") && o.get("page").isJsonObject() ? o.getAsJsonObject("page") : new JsonObject();
         Blocks head = Blocks.from(page.get("head")), foot = Blocks.from(page.get("foot"));
         Blocks side = Blocks.from(page.get("side")), details = Blocks.from(page.get("details"));
         boolean plain = head == null || head.entries().isEmpty() || !closes(foot);
-        return new Report(passive, plain ? plain(o, passive) : head,
+        return new Report(kind, plain ? plain(o, passive) : head,
                 plain ? Blocks.of(new Buttons(List.of(new Button("Done", "close", "", true, true)))) : foot,
                 buttons(side), details == null || details.entries().isEmpty() ? null : details,
                 Flex.Offer.from(o.get("flex")),
                 o.has("notify") && o.get("notify").isJsonObject() ? Reminder.from(o.getAsJsonObject("notify")) : null,
-                str(o, "share_id"), str(o, "share_url"), o.has("sell_off") && o.get("sell_off").isJsonObject());
+                str(o, "share_id"), str(o, "share_url"), o.has("sell_off") && o.get("sell_off").isJsonObject(),
+                str(o, "id"), !page.has("world") || flag(page, "world"));
     }
 
     private static boolean closes(Blocks blocks) {

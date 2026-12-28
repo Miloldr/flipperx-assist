@@ -23,8 +23,8 @@ final class ResultDialog {
 
     void show(String title, String first, String second, String accept, Runnable action) {
         this.title = title;
-        this.text = first + " " + second;
-        if (first.indexOf(' ') < 0) this.text = first + ". " + second;
+        this.text = (first + " " + second).trim();
+        if (first.indexOf(' ') < 0 && !second.isEmpty()) this.text = first + ". " + second;
         this.accept = accept;
         confirm = action;
     }

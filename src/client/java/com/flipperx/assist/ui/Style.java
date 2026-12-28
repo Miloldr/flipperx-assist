@@ -13,7 +13,7 @@ public final class Style {
             Map.entry("text", 0xFFFFFF), Map.entry("dim", 0xAAAAAA), Map.entry("good", 0x55FF55),
             Map.entry("bad", 0xFF8078), Map.entry("warn", 0xFFD27A), Map.entry("panel", 0x14120F),
             Map.entry("line", 0xFFFFFF), Map.entry("past", 0xD9D5CB), Map.entry("main", 0xF4F2EC),
-            Map.entry("main_edge", 0xA9A294), Map.entry("main_text", 0x1A1714), Map.entry("shade", 0x000000));
+            Map.entry("main_edge", 0xA9A294), Map.entry("main_text", 0x1A1714), Map.entry("shade", 0x000000), Map.entry("panel_menu", 0x3A3632));
     private static final Map<String, int[]> SIZES = Map.ofEntries(
             Map.entry("panel_alpha", new int[]{84, 30, 100}), Map.entry("line_alpha", new int[]{41, 10, 100}),
             Map.entry("track_alpha", new int[]{18, 5, 60}), Map.entry("shade_alpha", new int[]{80, 30, 95}),
@@ -21,7 +21,12 @@ public final class Style {
             Map.entry("panel_big", new int[]{2, 1, 3}), Map.entry("panel_width", new int[]{172, 120, 220}),
             Map.entry("column", new int[]{226, 180, 300}), Map.entry("margin", new int[]{40, 8, 80}),
             Map.entry("camera", new int[]{1, 0, 1}), Map.entry("camera_side", new int[]{40, 0, 45}),
-            Map.entry("hide_hud", new int[]{1, 0, 1}));
+            Map.entry("hide_hud", new int[]{1, 0, 1}),
+            Map.entry("panel_menu_alpha", new int[]{97, 30, 100}), Map.entry("panel_line", new int[]{0, 0, 100}),
+            Map.entry("panel_menu_line", new int[]{0, 0, 100}), Map.entry("panel_pad", new int[]{7, 3, 14}),
+            Map.entry("camera_distance", new int[]{36, 20, 60}), Map.entry("camera_pitch", new int[]{8, 0, 40}),
+            Map.entry("camera_free", new int[]{1, 0, 1}), Map.entry("turn_player", new int[]{1, 0, 1}),
+            Map.entry("hide_names", new int[]{1, 0, 1}), Map.entry("hide_near", new int[]{1, 0, 1}));
 
     private static final List<Tab> TABS = List.of(
             new Tab("controls", "Controls", List.of("key.start", "key.stop", "key.passive", "key.command", "key.unlock")),
@@ -29,7 +34,7 @@ public final class Style {
             new Tab("alerts", "Alerts", List.of("comeback", "discord", "server.alerts")),
             new Tab("appearance", "Appearance", List.of("preview", "color", "fill", "line", "pulse", "slot_labels", "motion")),
             new Tab("orders", "Orders", List.of("server.orders")));
-    private static final List<String> PANEL = List.of("money", "cells", "finish", "goal");
+    private static final List<String> PANEL = List.of("money", "cells", "blocks", "finish", "goal");
     private static final int MAX_TEXTS = 200, MAX_TEXT = 240;
 
     public record Tab(String id, String label, List<String> rows) {}
@@ -39,6 +44,7 @@ public final class Style {
     private static volatile Map<String, String> texts = Map.of();
     private static volatile List<Tab> tabs = TABS;
     private static volatile List<String> panel = PANEL;
+    private static volatile List<String> help = List.of();
 
     private Style() {}
 
@@ -80,6 +86,7 @@ public final class Style {
         texts = Map.copyOf(t);
         tabs = own.isEmpty() ? TABS : List.copyOf(own);
         panel = order.isEmpty() ? PANEL : order;
+        help = words(msg.get("help"));
     }
 
     private static List<String> words(JsonElement e) {
@@ -97,6 +104,10 @@ public final class Style {
 
     public static List<Tab> tabs() {
         return tabs;
+    }
+
+    public static List<String> help() {
+        return help;
     }
 
     public static List<String> panel() {

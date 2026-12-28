@@ -10,7 +10,8 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import java.util.Locale;
 
 public final class AssistCommand {
-    public static final String NAME = "flipperx";
+    public static final String NAME = "assist";
+    public static final String OLD = "flipperx";
     private static final String[] FINISH_SUGGESTIONS = {"45min", "1h", "2h", "25m", "100m", "off"};
     private static final String[] PASSIVE_SUGGESTIONS = {"stop", "notify"};
     private static final String[] GOAL_SUGGESTIONS = {"+100m", "1b Hyperion", "clear"};
@@ -18,6 +19,15 @@ public final class AssistCommand {
     private AssistCommand() {}
 
     public static void register(CommandDispatcher<FabricClientCommandSource> dispatcher) {
+        dispatcher.register(ClientCommands.literal(OLD)
+                .then(ClientCommands.argument("args", StringArgumentType.greedyString()).executes(ctx -> {
+                    AssistClient.get().moved(StringArgumentType.getString(ctx, "args"));
+                    return 1;
+                }))
+                .executes(ctx -> {
+                    AssistClient.get().moved("");
+                    return 1;
+                }));
         dispatcher.register(ClientCommands.literal(NAME)
                 .then(ClientCommands.literal("hud").then(ClientCommands.literal("reset").executes(ctx -> {
                     AssistClient.get().resetHud();

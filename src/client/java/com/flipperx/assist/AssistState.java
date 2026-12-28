@@ -1,6 +1,7 @@
 package com.flipperx.assist;
 
 import com.flipperx.assist.hud.ItemIcon;
+import com.flipperx.assist.ui.Blocks;
 import com.google.gson.JsonObject;
 
 import java.util.HashMap;
@@ -224,6 +225,7 @@ public final class AssistState {
 
     private volatile java.util.List<MenuLabel> menuLabels = java.util.List.of();
     private volatile java.util.List<Cell> cells = java.util.List.of();
+    private volatile Blocks blocks = Blocks.NONE;
     private volatile String cookieWarning = null;
     private volatile String notice = null;
     private volatile long noticeUntil = 0;
@@ -299,7 +301,7 @@ public final class AssistState {
 
     private static final long RESUME_WINDOW_MS = 180_000;
 
-    private volatile String status = "Run /flipperx login to link this account.";
+    private volatile String status = "Run /assist login to link this account.";
     private volatile long resumeUntil = 0;
     public String status() { return status; }
     public void status(String value) { status = value; }
@@ -341,6 +343,7 @@ public final class AssistState {
     public Goal goal() { return goal; }
     public Finish finish() { return finish; }
     public java.util.List<Cell> cells() { return cells; }
+    public Blocks blocks() { return blocks; }
 
     public com.google.gson.JsonArray serverSettings() { return serverSettings; }
     public int serverSettingsVersion() { return serverSettingsVersion; }
@@ -471,6 +474,8 @@ public final class AssistState {
             }
         }
         this.cells = java.util.List.copyOf(cells);
+        Blocks extra = Blocks.from(hud.get("blocks"));
+        this.blocks = extra == null ? Blocks.NONE : extra;
     }
 
     private static String text(JsonObject o, String key) {

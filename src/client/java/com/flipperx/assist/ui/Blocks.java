@@ -53,7 +53,11 @@ public record Blocks(List<Entry> entries) {
     public record Bar(List<Segment> parts, int height, int gap) implements Block {}
     public record Text(String text, String color, int gap) implements Block {}
     public record Space(int height) implements Block {}
-    public record Button(String label, String action, String value, boolean main, boolean live) {}
+    public record Button(String label, String action, String value, boolean main, boolean live, String ask) {
+        public Button(String label, String action, String value, boolean main, boolean live) {
+            this(label, action, value, main, live, "");
+        }
+    }
     public record Buttons(List<Button> items) implements Block {}
     public record Chart(double[] x, double[] y, String color, int height, String from, String to, boolean when) implements Block {}
     public record Hit(int x0, int y0, int x1, int y1, Button button) {
@@ -92,7 +96,7 @@ public record Blocks(List<Entry> entries) {
                         JsonObject q = p.getAsJsonObject();
                         String action = str(q, "action", "tell");
                         if (ACTIONS.contains(action)) b.add(new Button(cut(str(q, "label", "")), action,
-                                cut(str(q, "value", "")), flag(q, "main", false), flag(q, "live", true)));
+                                cut(str(q, "value", "")), flag(q, "main", false), flag(q, "live", true), cut(str(q, "ask", ""))));
                     }
                     yield new Buttons(List.copyOf(b));
                 }
@@ -152,7 +156,7 @@ public record Blocks(List<Entry> entries) {
         Blocks b = this;
         if (b.height(f, width) <= room) return b;
         b = b.map(x -> x instanceof Space s ? new Space(s.height() / 2) : x instanceof Row r && r.gap() > 2
-                ? new Row(r.left(), r.right(), r.scale(), 2) : x);
+                ? new Row(r.left(), r.right(), r.scale(), 2) : x instanceof Text t && t.gap() > 1 ? new Text(t.text(), t.color(), 1) : x);
         if (b.height(f, width) <= room) return b;
         b = b.map(x -> x instanceof Row r && r.scale() > 3 ? new Row(r.left(), r.right(), r.scale() - 1, r.gap()) : x);
         for (int drop = 9; drop > 0 && b.height(f, width) > room; drop--) {

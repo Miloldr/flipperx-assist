@@ -16,6 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CameraMixin {
     @Shadow private Entity entity;
 
+    @Shadow private Vec3 position;
+
     @Shadow protected abstract void setRotation(float yRot, float xRot);
 
     @Shadow protected abstract void setPosition(Vec3 pos);
@@ -27,10 +29,15 @@ public abstract class CameraMixin {
     @Inject(method = "alignWithEntity", at = @At("TAIL"), require = 0)
     private void bzassist$summary(float partial, CallbackInfo ci) {
         if (!Scene.on() || entity == null) return;
-        float yaw = entity.getViewYRot(partial) + 180f;
-        setPosition(entity.getEyePosition(partial).add(0, -0.25, 0));
-        setRotation(yaw, Scene.PITCH);
-        move(-getMaxZoom(Scene.DISTANCE), 0f, 0f);
-        setRotation(yaw - Scene.turn(), Scene.PITCH);
+        Vec3 eye = entity.getEyePosition(partial).add(0, -0.25, 0);
+        setPosition(eye);
+        Scene.frame(entity, eye, entity.getViewYRot(partial) + 180f, (yaw, pitch) -> {
+            setRotation(yaw, pitch);
+            return getMaxZoom(Scene.distance());
+        });
+        setRotation(Scene.yaw(), Scene.pitch());
+        move(-getMaxZoom(Scene.distance()), 0f, 0f);
+        Scene.placed(position);
+        setRotation(Scene.yaw() - Scene.turn(), Scene.pitch());
     }
 }

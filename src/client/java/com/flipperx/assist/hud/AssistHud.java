@@ -29,8 +29,8 @@ import java.util.List;
 public final class AssistHud {
     private AssistHud() {}
 
-    private static final int PAD = 7;
     private static final int LINE = 11;
+    private static int pad = 7;
     private static final int TOP = 8;
     private static final int NARROW = 140;
     private static final int EDGE_BAR = 3;
@@ -96,7 +96,7 @@ public final class AssistHud {
         if (step.isCommand()) return new Head(step.label(), pressKey(key), named);
         if (step.isSign() && step.label().isEmpty()) return new Head("Type " + step.text(), "", false);
         String label = step.label();
-        if (label.isEmpty()) label = "done".equals(step.kind()) ? "Nothing to do right now" : "One moment";
+        if (label.isEmpty()) label = "done".equals(step.kind()) ? Style.text("panel.done", "Nothing to do right now") : Style.text("panel.wait", "One moment");
         return new Head(label, "", menu && named);
     }
 
@@ -136,7 +136,8 @@ public final class AssistHud {
                 beside = true;
             }
         }
-        int width = beside ? room : full, inner = width - PAD * 2, right = width - PAD;
+        pad = Style.size("panel_pad");
+        int width = beside ? room : full, inner = width - pad * 2, right = width - pad;
         boolean narrow = width < NARROW;
         Font font = mc.font;
         Step step = shown(state);
@@ -144,8 +145,9 @@ public final class AssistHud {
         float stepAlpha = stepAlpha(dimSince, now);
 
         AssistClient client = AssistClient.get();
-        Head head = running ? head(step, GameUtil.shownScreen() instanceof AbstractContainerScreen<?>
-                || GameUtil.shownScreen() instanceof AbstractSignEditScreen, client == null ? null : client.autocommandKey())
+        boolean menu = GameUtil.shownScreen() instanceof AbstractContainerScreen<?>
+                || GameUtil.shownScreen() instanceof AbstractSignEditScreen;
+        Head head = running ? head(step, menu, client == null ? null : client.autocommandKey())
                 : new Head("Bazaar Assist", "", false);
         boolean icon = head.icon() && step.itemId() != null;
         int indent = icon ? 21 : 0;
@@ -167,7 +169,7 @@ public final class AssistHud {
         int y = TOP + title.size() * LINE + (icon && title.size() == 1 && !notes.isEmpty() ? 2 : 0) + notes.size() * LINE + 5;
         boolean money = state.resumePending() || state.linked();
         List<Text> texts = new ArrayList<>();
-        int moneyTop = y;
+        int moneyTop = y, blocksTop = -1;
         AssistState.Goal goal = state.linked() ? state.goal() : null;
         AssistState.Finish finish = state.linked() && running ? state.finish() : null;
         for (String part : Style.panel()) {
@@ -178,6 +180,11 @@ public final class AssistHud {
                     y += narrow ? 20 + LINE : 24;
                 }
                 case "cells" -> { if (state.linked()) y = cells(font, texts, state.cells(), inner, right, y); }
+                case "blocks" -> {
+                    if (!state.linked() || state.blocks().entries().isEmpty()) continue;
+                    blocksTop = y;
+                    y += state.blocks().height(font, inner);
+                }
                 case "finish" -> { if (finish != null) y = pair(font, texts, finish.label(), finish.right(), inner, right, y + 3); }
                 case "goal" -> { if (goal != null) y = pair(font, texts, goalName(goal), goalRight(goal), inner, right, y + 3); }
                 default -> { }
@@ -196,27 +203,28 @@ public final class AssistHud {
         g.pose().pushMatrix();
         g.pose().translate(gx, gy);
         g.pose().scale(s, s);
-        Draw.panel(g, 0, 0, width, height, 1f);
+        Draw.panel(g, 0, 0, width, height, menu);
 
-        if (icon && ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), PAD, TOP - 4, 0xFFFFFFFF) && stepAlpha < 1f) {
+        if (icon && ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), pad, TOP - 4, 0xFFFFFFFF) && stepAlpha < 1f) {
             g.nextStratum();
-            g.fill(PAD, TOP - 4, PAD + 16, TOP + 12, Draw.argb("panel", 1f - stepAlpha));
+            g.fill(pad, TOP - 4, pad + 16, TOP + 12, Draw.argb(menu ? "panel_menu" : "panel", 1f - stepAlpha));
         }
         int cursor = TOP;
         for (FormattedCharSequence line : title) {
-            g.text(font, line, PAD + indent, cursor, Draw.argb("text", stepAlpha), true);
+            g.text(font, line, pad + indent, cursor, Draw.argb("text", stepAlpha), true);
             cursor += LINE;
         }
         if (asideFits && !head.aside().isEmpty())
-            g.text(font, head.aside(), PAD + indent + asideAt, TOP, Draw.argb("dim", stepAlpha), true);
+            g.text(font, head.aside(), pad + indent + asideAt, TOP, Draw.argb("dim", stepAlpha), true);
         if (icon && title.size() == 1) cursor += 2;
         for (Line line : notes) {
             float alpha = line.step() ? stepAlpha : line.notice() ? noticeAlpha(state, now) : 1f;
-            g.text(font, line.text(), PAD, cursor, Draw.argb(line.color(), alpha), true);
+            g.text(font, line.text(), pad, cursor, Draw.argb(line.color(), alpha), true);
             cursor += LINE;
         }
         if (money && Style.panel().contains("money")) drawMoney(g, font, state, right, moneyTop, now, narrow);
         for (Text t : texts) g.text(font, t.text(), t.x(), t.y(), Draw.argb(t.color(), 1f), true);
+        if (blocksTop >= 0) state.blocks().draw(g, font, pad, blocksTop, inner, 1f, 1f, -1, -1, new ArrayList<>());
         if (bar) drawBar(g, finish, goal, width, height, dt);
         g.pose().popMatrix();
     }
@@ -230,14 +238,14 @@ public final class AssistHud {
         for (int i = 0; i < cells.size(); i++) {
             AssistState.Cell a = cells.get(i), b = i + 1 < cells.size() ? cells.get(i + 1) : null;
             if (b != null && font.width(a.text()) + TEXT_GAP + font.width(b.text()) <= inner) {
-                out.add(new Text(Component.literal(a.text()).getVisualOrderText(), PAD, y, a.color()));
+                out.add(new Text(Component.literal(a.text()).getVisualOrderText(), pad, y, a.color()));
                 out.add(new Text(Component.literal(b.text()).getVisualOrderText(), right - font.width(b.text()), y, b.color()));
                 y += LINE;
                 i++;
                 continue;
             }
             for (FormattedCharSequence line : font.split(Component.literal(a.text()), inner)) {
-                out.add(new Text(line, PAD, y, a.color()));
+                out.add(new Text(line, pad, y, a.color()));
                 y += LINE;
             }
         }
@@ -248,11 +256,11 @@ public final class AssistHud {
         boolean one = font.width(left) + TEXT_GAP + font.width(value) <= inner;
         if (one) out.add(new Text(Component.literal(value).getVisualOrderText(), right - font.width(value), y, "dim"));
         for (FormattedCharSequence line : font.split(Component.literal(left), inner)) {
-            out.add(new Text(line, PAD, y, "text"));
+            out.add(new Text(line, pad, y, "text"));
             y += LINE;
         }
         if (!one) for (FormattedCharSequence line : font.split(Component.literal(value), inner)) {
-            out.add(new Text(line, PAD, y, "dim"));
+            out.add(new Text(line, pad, y, "dim"));
             y += LINE;
         }
         return y;
@@ -268,8 +276,10 @@ public final class AssistHud {
 
     private static String goalRight(AssistState.Goal goal) {
         float share = share(goal);
-        if (share >= 1f) return "reached";
-        return (int) Math.floor(share * 100) + "%" + (goal.etaHours() != null ? ", about " + hours(goal.etaHours()) + " left" : "");
+        if (share >= 1f) return Style.text("panel.reached", "reached");
+        String done = (int) Math.floor(share * 100) + "%";
+        return goal.etaHours() == null ? done : Style.text("panel.goal", "{done}, about {time} left")
+                .replace("{done}", done).replace("{time}", hours(goal.etaHours()));
     }
 
     private static void drawMoney(GuiGraphicsExtractor g, Font font, AssistState state, int right, int top, long now,
@@ -287,10 +297,10 @@ public final class AssistHud {
 
         String value = plus(shownProfit);
         int scale = Style.size("panel_big"), rgb = Style.color(shownProfit < 0 ? "bad" : "good");
-        while (scale > 1 && font.width(value) * scale > right - PAD) scale--;
-        Draw.big(g, font, value, PAD, top, scale, rgb, 1f);
-        int end = PAD + font.width(value) * scale;
-        moneyX = (PAD + end) / 2f;
+        while (scale > 1 && font.width(value) * scale > right - pad) scale--;
+        Draw.big(g, font, value, pad, top, scale, rgb, 1f);
+        int end = pad + font.width(value) * scale;
+        moneyX = (pad + end) / 2f;
         moneyY = top;
 
         float pop = 0f;
@@ -305,9 +315,9 @@ public final class AssistHud {
         String gainColor = delta < 0 ? "bad" : "good";
         if (narrow) {
             int y = top + 20;
-            put(g, font, rate, PAD, y, "text", 1f - pop);
+            put(g, font, rate, pad, y, "text", 1f - pop);
             put(g, font, time, right - font.width(time), y, "dim", 1f);
-            put(g, font, gain, PAD, y, gainColor, pop);
+            put(g, font, gain, pad, y, gainColor, pop);
             return;
         }
         boolean two = !rate.isEmpty() && !time.isEmpty() && end + TEXT_GAP + Math.max(font.width(rate), font.width(time)) <= right;

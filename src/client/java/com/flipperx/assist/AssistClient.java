@@ -269,7 +269,7 @@ public class AssistClient implements ClientModInitializer {
         GotoButton.clicked(GameUtil.screenTitle(), raw, slot.getItem());
         AssistState.Step step = STATE.step();
         if (STATE.running() && STATE.current() && step.isClick() && step.takes(slot.index)) {
-            STATE.targetClicked();
+            STATE.targetClicked(slot.index);
             client.clickedSlot = slot.index;
             client.clickedHash = client.screenHash();
             client.clickedContext = client.screenContext();

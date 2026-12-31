@@ -22,6 +22,17 @@ public class HudCheck {
         Step loading = step("""
                 {"kind":"wait","label":"Loading amounts"}
                 """);
+        AssistState both = new AssistState();
+        both.running(true);
+        both.receiveStep(step("""
+                {"kind":"click","slot":31,"label":"Click the price","spots":[{"slot":33,"click":true}]}
+                """), false);
+        check(both.stillLit(31) && both.stillLit(33) && !both.stillLit(29), "Price and duration are lit together");
+        both.targetClicked(33);
+        check(both.stillLit(31) && !both.stillLit(33) && !both.showTarget(), "A click on one leaves the other lit");
+        both.current(false);
+        check(!both.stillLit(31), "Nothing is lit on another menu");
+
         state.running(true);
         state.receiveStep(order, false);
         state.targetClicked();

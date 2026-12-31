@@ -22,7 +22,7 @@ public class GridCheck {
         final List<String> keys = new ArrayList<>();
         final List<Integer> counts = new ArrayList<>();
         String hand = "";
-        int held, max = 64, moves;
+        int held, max = 64, moves, per, left, evens;
 
         Table() {
             for (int i = 0; i < 9; i++) want[i] = have[i] = "";
@@ -45,7 +45,7 @@ public class GridCheck {
             boolean ready = true;
             for (int i = 0; i < 9; i++) {
                 cells.add(new Cell(GRID[i], want[i], need[i], have[i], count[i], max));
-                ready &= want[i].equals(have[i]) && (want[i].isEmpty() || count[i] >= Math.min(need[i], max));
+                ready &= want[i].equals(have[i]) && (want[i].isEmpty() || count[i] >= (per > 0 ? per : Math.min(need[i], max)));
             }
             List<Stack> bag = new ArrayList<>();
             List<Integer> free = new ArrayList<>();
@@ -70,10 +70,27 @@ public class GridCheck {
         }
 
         boolean play() {
-            for (moves = 0; moves < 60; moves++) {
+            for (moves = 0; moves < 80; moves++) {
                 Plan p = plan();
                 switch (p.line()) {
-                    case "take_made" -> { return held == 0; }
+                    case "take_made" -> {
+                        if (per <= 0) return held == 0;
+                        left--;
+                        for (int i = 0; i < 9; i++) {
+                            if (want[i].isEmpty()) continue;
+                            count[i] -= per;
+                            need[i] = per * left;
+                            if (count[i] <= 0) have[i] = "";
+                        }
+                        if (left <= 0) return held == 0;
+                    }
+                    case "even", "even_one" -> {
+                        int i = at(p.to().get(0));
+                        bag(have[i], count[i]);
+                        have[i] = "";
+                        count[i] = 0;
+                        evens++;
+                    }
                     case "take" -> {
                         int i = p.from().get(0) - 100;
                         hand = keys.get(i);
@@ -108,6 +125,16 @@ public class GridCheck {
         Table t = new Table();
         for (int i : new int[]{0, 1, 2, 6, 7, 8}) t.cell(i, "claw", 16);
         return t.cell(4, "feather", 16);
+    }
+
+    private static final int[] LEGS = {0, 1, 2, 3, 5, 6, 8};
+
+    private static Table leggings(int n) {
+        Table t = new Table();
+        for (int i : LEGS) t.cell(i, "frag", 10 * n);
+        t.per = 10;
+        t.left = n;
+        return t;
     }
 
     public static void main(String[] args) {
@@ -145,6 +172,30 @@ public class GridCheck {
         t = new Table().cell(0, "boots", 1).cell(1, "boots", 1).cell(4, "gem", 4).bag("boots", 1).bag("boots", 1).bag("gem", 30);
         t.max = 64;
         check(t.play(), "Pieces of gear go in one by one");
+
+        t = leggings(6);
+        for (int i : LEGS) {
+            t.have[i] = "frag";
+            t.count[i] = i == 6 ? 36 : 64;
+        }
+        check(t.plan().line().equals("take_made"), "Whole stacks put in by hand: the finished ones first");
+        check(t.play() && t.left == 0 && t.moves <= 30, "Six leggings from whole stacks in " + t.moves + " moves, " + t.evens + " slots emptied");
+        System.out.println("Six leggings from whole stacks: " + t.moves + " moves");
+
+        t = leggings(2);
+        int[] odd = {15, 20, 24, 20, 24, 13, 24};
+        for (int i = 0; i < 7; i++) {
+            t.have[LEGS[i]] = "frag";
+            t.count[LEGS[i]] = odd[i];
+        }
+        check(t.plan().line().equals("take_made"), "One can be made: taken before anything is moved");
+        check(t.play() && t.left == 0, "Uneven slots are evened out");
+
+        t = leggings(6);
+        for (int i = 0; i < 6; i++) t.bag("frag", 64);
+        t.bag("frag", 36);
+        check(t.play() && t.left == 0, "Six leggings from the inventory");
+        System.out.println("Six leggings from the inventory: " + t.moves + " moves");
 
         Random r = new Random(7);
         int stuck = 0, most = 0, runs = 40_000;

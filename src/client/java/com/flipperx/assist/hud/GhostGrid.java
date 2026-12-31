@@ -27,19 +27,27 @@ import java.util.regex.Pattern;
 public final class GhostGrid {
     private GhostGrid() {}
 
-    private static final int COVER = 0x8B8B8B;
+    private static final int COVER = 0x8B8B8B, SHUT = 0x3C3C3C;
     private static final Pattern ODD = Pattern.compile("[^\\x20-\\x7e]+"), GAPS = Pattern.compile("\\s+");
     private static final int KEYS_KEPT = 400;
     private static final Map<String, String> KEYS = new HashMap<>();
-    private static final Map<String, String> WORDS = Map.of(
-            "take", "Click the {item}", "drag", "Hold left click and drag over the {n} lit slots",
-            "one", "Click the lit slot", "add", "Click the other {item} to add these",
-            "some", "Right click the lit slot {n} times", "right", "Right click the lit slot",
-            "back", "Put the rest back in the lit slot", "wrong", "Take out the item with the red edge",
-            "take_made", "Shift click the {made} to take it", "put_made", "Put the {made} in your inventory");
+    private static final Map<String, String> WORDS = Map.ofEntries(
+            Map.entry("take", "Click the {item}"),
+            Map.entry("drag", "Hold left click and drag over the {n} lit slots"),
+            Map.entry("one", "Click the lit slot"),
+            Map.entry("even", "Shift click the {n} lit slots to empty them"),
+            Map.entry("add", "Click the other {item} to add these"),
+            Map.entry("some", "Right click the lit slot {n} times"),
+            Map.entry("right", "Right click the lit slot"),
+            Map.entry("back", "Put the rest back in the lit slot"),
+            Map.entry("even_one", "Shift click the lit slot to empty it"),
+            Map.entry("wrong", "Take out the item with the red edge"),
+            Map.entry("take_made", "Shift click the {made} to take it"),
+            Map.entry("put_made", "Put the {made} in your inventory"));
 
     private static Plan plan = Plan.NONE;
     private static Object planned;
+    private static Set<String> adds = Set.of();
     private static Step step = Step.NONE;
     private static final long KEEP_LINE_MS = 700;
     private static String kept = "";
@@ -78,6 +86,8 @@ public final class GhostGrid {
         Stack hand = held.isEmpty() ? null
                 : new Stack(-1, key(GameUtil.itemName(held)), held.getCount(), held.getMaxStackSize());
         plan = GridGuide.plan(cells, hand, bag, free, now.grid().madeSlot(), made, ready);
+        adds = new java.util.HashSet<>();
+        for (Cell cell : cells) if (!cell.want().isEmpty() && GridGuide.adds(hand, bag, cell.want())) adds.add(cell.want());
         planned = menu;
         step = now;
         return true;
@@ -128,7 +138,8 @@ public final class GhostGrid {
                 wanted.add(key(ghost.name()));
             } else if (!key(GameUtil.itemName(have)).equals(key(ghost.name()))) {
                 wrong.add(new int[]{x, y});
-            } else if (have.getCount() < Math.min(ghost.count(), have.getMaxStackSize())) {
+            } else if (have.getCount() < Math.min(ghost.count(), have.getMaxStackSize())
+                    && (!guided || adds.contains(key(ghost.name())))) {
                 if (over == 4) counts.add(new Object[]{x, y, Integer.toString(ghost.count()), "need", "count"});
                 else if (over > 0) counts.add(new Object[]{x, y, "+" + (Math.min(ghost.count(), have.getMaxStackSize()) - have.getCount()),
                         "need", over == 1 ? "top_left" : over == 2 ? "top_right" : "bottom_left"});
@@ -140,6 +151,16 @@ public final class GhostGrid {
             if (slot != null && !slot.getItem().isEmpty()) wrong.add(new int[]{left + slot.x, top + slot.y});
         }
         g.nextStratum();
+        if (guided) {
+            int shut = Style.size("grid_blank");
+            for (int blank : now.grid().blank()) {
+                Slot slot = menuSlot(menu, blank);
+                if (shut > 0 && slot != null && slot.getItem().isEmpty()) {
+                    int x = left + slot.x, y = top + slot.y;
+                    g.fill(x - 1, y - 1, x + 17, y + 17, AssistHud.argb(SHUT, Style.share("grid_blank")));
+                }
+            }
+        }
         for (int[] f : faded) {
             g.fill(f[0], f[1], f[0] + 16, f[1] + 16, AssistHud.argb(COVER, Style.share(f[2] == 1 ? "grid_dim" : "grid_fade")));
         }
@@ -168,16 +189,20 @@ public final class GhostGrid {
         g.nextStratum();
         for (Object[] c : counts) {
             number(g, (String) c[2], (Integer) c[0], (Integer) c[1], (String) c[4], Style.color((String) c[3]),
-                    "count".equals(c[4]) ? 1f : Style.share("grid_number"));
+                    "count".equals(c[4]) ? 1f : Style.share("grid_number"), "need".equals(c[3]));
         }
         return first != null;
     }
 
-    public static void number(GuiGraphicsExtractor g, String text, int x, int y, String at, int rgb, float scale) {
+    public static void number(GuiGraphicsExtractor g, String text, int x, int y, String at, int rgb, float scale, boolean plate) {
         var font = Minecraft.getInstance().font;
         float w = font.width(text) * scale, h = 8 * scale;
         boolean right = !at.endsWith("left"), low = !at.startsWith("top");
         float tx = right ? x + 17 - w : x, ty = low ? y + 17 - h : y;
+        if (plate && Style.size("grid_plate") > 0) {
+            int px = right ? (int) Math.floor(tx) - 1 : x - 1, py = low ? (int) Math.floor(ty) - 1 : y - 1;
+            g.fill(px, py, px + (int) Math.ceil(w) + 1, py + (int) Math.ceil(h) + 1, AssistHud.argb(0x000000, Style.share("grid_plate")));
+        }
         g.pose().pushMatrix();
         g.pose().translate(tx, ty);
         g.pose().scale(scale, scale);

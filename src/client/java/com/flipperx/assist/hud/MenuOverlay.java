@@ -43,12 +43,13 @@ public final class MenuOverlay {
                     && (state.showTarget() || "place".equals(step.kind())));
         } catch (Throwable ignored) {
         }
-        if (!guided && Location.skyBlock() && state.running() && state.showTarget() && step.isClick() && step.slot() >= 0) {
-            List<Slot> targets = new ArrayList<>(Misclick.targets(self, step.slot()));
+        if (!guided && Location.skyBlock() && state.running() && step.isClick() && step.slot() >= 0) {
+            List<Slot> targets = new ArrayList<>();
+            if (state.stillLit(step.slot())) targets.addAll(Misclick.targets(self, step.slot()));
+            for (Slot slot : self.getMenu().slots)
+                if (slot.index != step.slot() && state.stillLit(slot.index)) targets.add(slot);
             if (!targets.isEmpty()) {
                 Slot own = targets.stream().filter(s -> s.index == step.slot()).findFirst().orElse(targets.get(0));
-                for (Slot slot : self.getMenu().slots)
-                    if (slot.index != step.slot() && step.takes(slot.index)) targets.add(slot);
                 List<int[]> at = new ArrayList<>();
                 for (Slot slot : targets) at.add(new int[]{left + slot.x, top + slot.y});
                 AssistHud.renderHighlightArea(graphics, self, left + own.x, top + own.y, at,
@@ -102,7 +103,7 @@ public final class MenuOverlay {
                 if (slot.index != spot.slot()) continue;
                 int x = left + slot.x, y = top + slot.y;
                 if (spot.color() != null) GhostGrid.ring(g, x - 1, y - 1, x + 17, y + 17, AssistHud.argb(Style.color(spot.color()), 1f));
-                if (!spot.text().isEmpty()) GhostGrid.number(g, spot.text(), x, y, spot.at(), Style.color(spot.textColor()), 1f);
+                if (!spot.text().isEmpty()) GhostGrid.number(g, spot.text(), x, y, spot.at(), Style.color(spot.textColor()), 1f, true);
             }
         }
     }

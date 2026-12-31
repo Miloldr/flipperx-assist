@@ -254,6 +254,7 @@ public final class AssistState {
     private volatile long stepSince = 0;
     private volatile boolean current;
     private volatile boolean awaitingStep;
+    private volatile int clickedTarget = -1;
     private volatile boolean slow;
     private volatile long dimSince;
     private volatile boolean running = false;
@@ -325,6 +326,7 @@ public final class AssistState {
         step = next;
         current = next != Step.NONE;
         awaitingStep = false;
+        clickedTarget = -1;
         dimSince = 0;
         slow = false;
     }
@@ -336,10 +338,17 @@ public final class AssistState {
         else if (!value) beginDim();
     }
 
-    public void targetClicked() {
+    public void targetClicked() { targetClicked(-1); }
+
+    public void targetClicked(int slot) {
         if (!step.isClick() || step.guard().clicks() > 1 || step.cooling(System.currentTimeMillis())) return;
         awaitingStep = true;
+        clickedTarget = slot;
         beginDim();
+    }
+
+    public boolean stillLit(int slot) {
+        return current && step.takes(slot) && (!awaitingStep || clickedTarget >= 0 && slot != clickedTarget);
     }
 
     private void beginDim() {

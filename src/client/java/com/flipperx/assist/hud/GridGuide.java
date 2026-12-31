@@ -80,7 +80,7 @@ public final class GridGuide {
         int held = hand.count(), spare = held, others = 0;
         for (Cell c : open) spare -= c.missing();
         for (Stack s : bag) if (s.key().equals(hand.key())) others += s.count();
-        spare += others;
+        spare = Math.max(0, spare + others);
         if (held < open.size()) {
             for (Stack s : bag) {
                 if (held > 1 && s.key().equals(hand.key()) && s.count() + held <= s.max())
@@ -93,10 +93,11 @@ public final class GridGuide {
         if (over(open, held) <= spare) return lit(open, hand, wrong);
         List<Cell> most = new ArrayList<>(open);
         most.sort(Comparator.comparingInt(Cell::missing).reversed());
-        int top = most.get(0).missing();
-        List<Cell> same = most.stream().filter(c -> c.missing() == top).toList();
-        if (held >= same.size() && over(same, held) <= spare) return lit(same, hand, wrong);
-        return new Plan("some", hand.key(), Math.min(top, held), List.of(), List.of(most.get(0).slot()), wrong);
+        for (int n = Math.min(held, most.size()); n > 0; n--) {
+            if (over(most.subList(0, n), held) <= spare) return lit(most.subList(0, n), hand, wrong);
+        }
+        Cell least = most.get(most.size() - 1);
+        return new Plan("some", hand.key(), Math.min(least.missing(), held), List.of(), List.of(least.slot()), wrong);
     }
 
     private static int over(List<Cell> cells, int held) {

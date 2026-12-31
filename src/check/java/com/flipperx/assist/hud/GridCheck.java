@@ -22,7 +22,7 @@ public class GridCheck {
         final List<String> keys = new ArrayList<>();
         final List<Integer> counts = new ArrayList<>();
         String hand = "";
-        int held, max = 64, moves, per, left, evens;
+        int held, max = 64, moves, per, left, evens, clicks, rights;
 
         Table() {
             for (int i = 0; i < 9; i++) want[i] = have[i] = "";
@@ -69,9 +69,34 @@ public class GridCheck {
             held -= fits;
         }
 
+        boolean step() {
+            Plan p = plan();
+            switch (p.line()) {
+                case "take" -> {
+                    int i = p.from().get(0) - 100;
+                    hand = keys.get(i);
+                    held = counts.get(i);
+                    counts.set(i, 0);
+                }
+                case "add" -> {
+                    int i = p.from().get(0) - 100;
+                    counts.set(i, counts.get(i) + held);
+                    held = 0;
+                }
+                case "drag", "one" -> {
+                    int each = held / p.to().size();
+                    for (int slot : p.to()) put(slot, each);
+                }
+                default -> { return false; }
+            }
+            return true;
+        }
+
         boolean play() {
             for (moves = 0; moves < 80; moves++) {
                 Plan p = plan();
+                clicks += "some".equals(p.line()) ? p.count() : 1;
+                if ("some".equals(p.line())) rights = Math.max(rights, p.count());
                 switch (p.line()) {
                     case "take_made" -> {
                         if (per <= 0) return held == 0;
@@ -182,6 +207,16 @@ public class GridCheck {
         check(t.play() && t.left == 0 && t.moves <= 30, "Six leggings from whole stacks in " + t.moves + " moves, " + t.evens + " slots emptied");
         System.out.println("Six leggings from whole stacks: " + t.moves + " moves");
 
+        t = leggings(6).bag("frag", 64).bag("frag", 64);
+        t.hand = "frag";
+        t.held = 64;
+        check(t.plan().line().equals("drag") && t.plan().to().size() == 7, "Fewer than the whole batch takes: still over all seven");
+        for (int i = 0; i < 40 && !t.plan().line().equals("take_made"); i++) {
+            check(!t.plan().line().equals("some"), "Never one by one for want of the rest");
+            if (!t.step()) break;
+        }
+        check(t.plan().line().equals("take_made"), "What there is makes some of them");
+
         t = leggings(2);
         int[] odd = {15, 20, 24, 20, 24, 13, 24};
         for (int i = 0; i < 7; i++) {
@@ -199,7 +234,8 @@ public class GridCheck {
 
         Random r = new Random(7);
         int stuck = 0, most = 0, runs = 40_000;
-        long moves = 0;
+        long moves = 0, clicks = 0;
+        int rights = 0;
         for (int run = 0; run < runs; run++) {
             t = new Table();
             int kinds = 1 + r.nextInt(3), at = 0;
@@ -216,8 +252,36 @@ public class GridCheck {
             if (!t.play()) stuck++;
             most = Math.max(most, t.moves);
             moves += t.moves;
+            clicks += t.clicks;
+            rights = Math.max(rights, t.rights);
         }
         check(stuck == 0, "Every grid can be filled by following the guide, " + stuck + " of " + runs + " could not");
-        System.out.println("Grid checks passed. " + runs + " grids, " + moves * 10 / runs / 10.0 + " moves on average, " + most + " at most");
+        System.out.println("Grid checks passed. " + runs + " grids, " + moves * 10 / runs / 10.0 + " moves on average, " + most + " at most, " + clicks * 10 / runs / 10.0 + " clicks, right clicks in a row " + rights);
+        stuck = most = rights = 0;
+        int longs = 0;
+        clicks = 0;
+        for (int run = 0; run < runs; run++) {
+            t = new Table();
+            int slots = 2 + r.nextInt(8), need = 2 + r.nextInt(63), total = slots * need;
+            for (int i = 0; i < slots; i++) {
+                t.cell(i, "item", need);
+                int n = Math.min(Math.min(total, 64), r.nextInt(3) == 0 ? 0 : r.nextInt(65));
+                if (n > 0) t.have[i] = "item";
+                t.count[i] = n;
+                total -= n;
+            }
+            while (total > 0) {
+                int n = r.nextBoolean() ? Math.min(64, total) : 1 + r.nextInt(Math.min(64, total));
+                t.bag("item", n);
+                total -= n;
+            }
+            if (!t.play()) stuck++;
+            most = Math.max(most, t.moves);
+            clicks += t.clicks;
+            rights = Math.max(rights, t.rights);
+            if (t.rights > 5) longs++;
+        }
+        check(stuck == 0, "Every uneven grid can be evened out, " + stuck + " of " + runs + " could not");
+        System.out.println("Uneven grids: " + clicks * 10 / runs / 10.0 + " clicks on average, " + most + " moves at most, right clicks in a row " + rights + ", over 5 in " + longs * 1000 / runs / 10.0 + "%");
     }
 }

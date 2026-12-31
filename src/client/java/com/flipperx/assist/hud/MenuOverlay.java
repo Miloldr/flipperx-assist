@@ -7,6 +7,7 @@ import com.flipperx.assist.game.GotoButton;
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.port.Port;
+import com.flipperx.assist.ui.Label;
 import com.flipperx.assist.ui.Style;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -39,8 +40,8 @@ public final class MenuOverlay {
         int left = acc.bzassist$getLeftPos(), top = acc.bzassist$getTopPos();
         boolean guided = false;
         try {
-            guided = GhostGrid.guide(self, step, Location.skyBlock() && state.running()
-                    && (state.showTarget() || "place".equals(step.kind())));
+            guided = GhostGrid.guide(self, step, Location.skyBlock() && state.running(),
+                    state.showTarget() || "place".equals(step.kind()));
         } catch (Throwable ignored) {
         }
         if (!guided && Location.skyBlock() && state.running() && step.isClick() && step.slot() >= 0) {
@@ -103,7 +104,10 @@ public final class MenuOverlay {
                 if (slot.index != spot.slot()) continue;
                 int x = left + slot.x, y = top + slot.y;
                 if (spot.color() != null) GhostGrid.ring(g, x - 1, y - 1, x + 17, y + 17, AssistHud.argb(Style.color(spot.color()), 1f));
-                if (!spot.text().isEmpty()) GhostGrid.number(g, spot.text(), x, y, spot.at(), Style.color(spot.textColor()), 1f, true);
+                if (!spot.text().isEmpty()) {
+                    Label base = Label.plain("{text}", spot.at()).look(spot.textColor(), 100).back(Style.size("grid_plate"));
+                    Style.label(spot.style(), base).draw(g, x, y, Label.values("text", spot.text()));
+                }
             }
         }
     }

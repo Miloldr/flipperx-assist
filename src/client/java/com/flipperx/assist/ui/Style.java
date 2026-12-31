@@ -47,7 +47,7 @@ public final class Style {
             Map.entry("grid_fade", new int[]{66, 0, 95}), Map.entry("grid_dim", new int[]{86, 0, 95}),
             Map.entry("grid_missing", new int[]{1, 0, 4}), Map.entry("grid_number", new int[]{100, 50, 100}),
             Map.entry("grid_lines", new int[]{2, 1, 3}), Map.entry("grid_plate", new int[]{80, 0, 100}),
-            Map.entry("grid_blank", new int[]{85, 0, 95}),
+            Map.entry("grid_blank", new int[]{85, 0, 95}), Map.entry("grid_made", new int[]{1, 0, 1}),
             Map.entry("panel_scale", new int[]{100, 50, 200}), Map.entry("panel_title", new int[]{100, 50, 300}),
             Map.entry("panel_note", new int[]{100, 50, 300}), Map.entry("panel_money", new int[]{0, 0, 400}),
             Map.entry("panel_rate", new int[]{100, 50, 300}), Map.entry("panel_cell", new int[]{100, 50, 300}),
@@ -74,6 +74,7 @@ public final class Style {
     private static volatile Map<String, Integer> colors = COLORS;
     private static volatile Map<String, Integer> sizes = Map.of();
     private static volatile Map<String, String> texts = Map.of();
+    private static volatile Map<String, JsonObject> labels = Map.of();
     private static volatile List<Tab> tabs = TABS;
     private static volatile List<String> panel = PANEL;
     private static volatile List<String> help = List.of();
@@ -102,6 +103,11 @@ public final class Style {
                 if (v != null && t.size() < MAX_TEXTS) t.put(e.getKey(), v.length() > MAX_TEXT ? v.substring(0, MAX_TEXT) : v);
             }
         }
+        Map<String, JsonObject> l = new HashMap<>();
+        if (msg.has("labels") && msg.get("labels").isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : msg.getAsJsonObject("labels").entrySet())
+                if (e.getValue().isJsonObject() && l.size() < 60) l.put(e.getKey(), e.getValue().getAsJsonObject().deepCopy());
+        }
         List<Tab> own = new ArrayList<>();
         if (msg.has("tabs") && msg.get("tabs").isJsonArray()) {
             for (JsonElement e : msg.getAsJsonArray("tabs")) {
@@ -116,6 +122,7 @@ public final class Style {
         colors = Map.copyOf(c);
         sizes = Map.copyOf(s);
         texts = Map.copyOf(t);
+        labels = Map.copyOf(l);
         tabs = own.isEmpty() ? TABS : List.copyOf(own);
         panel = order.isEmpty() ? PANEL : order;
         help = words(msg.get("help"));
@@ -163,6 +170,10 @@ public final class Style {
 
     public static String text(String key, String fallback) {
         return texts.getOrDefault(key, fallback);
+    }
+
+    public static Label label(String name, Label base) {
+        return base.with(name == null ? null : labels.get(name));
     }
 
     public static List<Tab> tabs() {

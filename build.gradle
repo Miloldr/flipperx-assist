@@ -155,3 +155,10 @@ tasks.register('commandCheck', JavaExec) {
     mainClass = 'CommandCheck'
 }
 tasks.named('check') { dependsOn 'commandCheck' }
+
+tasks.register('labelCheck', JavaExec) {
+    dependsOn checkClasses
+    classpath = sourceSets.check.runtimeClasspath
+    mainClass = 'com.flipperx.assist.ui.LabelCheck'
+}
+tasks.named('check') { dependsOn 'labelCheck' }

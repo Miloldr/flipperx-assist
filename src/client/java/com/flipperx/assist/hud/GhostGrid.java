@@ -7,6 +7,7 @@ import com.flipperx.assist.hud.GridGuide.Cell;
 import com.flipperx.assist.hud.GridGuide.Plan;
 import com.flipperx.assist.hud.GridGuide.Stack;
 import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
+import com.flipperx.assist.ui.Label;
 import com.flipperx.assist.ui.Style;
 
 import net.minecraft.client.Minecraft;
@@ -53,7 +54,7 @@ public final class GhostGrid {
     private static String kept = "";
     private static long keptAt;
 
-    public static boolean guide(AbstractContainerScreen<?> menu, Step now, boolean on) {
+    public static boolean guide(AbstractContainerScreen<?> menu, Step now, boolean on, boolean aim) {
         plan = Plan.NONE;
         planned = null;
         if (!on || now.grid().madeSlot() < 0 || Style.size("grid_guide") == 0
@@ -85,7 +86,7 @@ public final class GhostGrid {
         ItemStack held = menu.getMenu().getCarried();
         Stack hand = held.isEmpty() ? null
                 : new Stack(-1, key(GameUtil.itemName(held)), held.getCount(), held.getMaxStackSize());
-        plan = GridGuide.plan(cells, hand, bag, free, now.grid().madeSlot(), made, ready);
+        plan = aim ? GridGuide.plan(cells, hand, bag, free, now.grid().madeSlot(), made, ready) : Plan.NONE;
         adds = new java.util.HashSet<>();
         for (Cell cell : cells) if (!cell.want().isEmpty() && GridGuide.adds(hand, bag, cell.want())) adds.add(cell.want());
         planned = menu;
@@ -134,15 +135,13 @@ public final class GhostGrid {
             if (have.isEmpty()) {
                 ItemIcon.draw(g, ghost.look(), ghost.itemId(), ghost.icon(), x, y, 0xFFFFFFFF);
                 faded.add(new int[]{x, y, aiming && !plan.to().contains(slot.index) ? 1 : 0});
-                if (ghost.count() > 1) counts.add(new Object[]{x, y, Integer.toString(ghost.count()), "text", "count"});
+                if (ghost.count() > 1) counts.add(new Object[]{x, y, "count", ghost.count(), 0, ghost.name()});
                 wanted.add(key(ghost.name()));
             } else if (!key(GameUtil.itemName(have)).equals(key(ghost.name()))) {
                 wrong.add(new int[]{x, y});
             } else if (have.getCount() < Math.min(ghost.count(), have.getMaxStackSize())
                     && (!guided || adds.contains(key(ghost.name())))) {
-                if (over == 4) counts.add(new Object[]{x, y, Integer.toString(ghost.count()), "need", "count"});
-                else if (over > 0) counts.add(new Object[]{x, y, "+" + (Math.min(ghost.count(), have.getMaxStackSize()) - have.getCount()),
-                        "need", over == 1 ? "top_left" : over == 2 ? "top_right" : "bottom_left"});
+                if (over > 0) counts.add(new Object[]{x, y, "need", Math.min(ghost.count(), have.getMaxStackSize()), have.getCount(), ghost.name()});
                 wanted.add(key(ghost.name()));
             }
         }
@@ -160,6 +159,14 @@ public final class GhostGrid {
                     g.fill(x - 1, y - 1, x + 17, y + 17, AssistHud.argb(SHUT, Style.share("grid_blank")));
                 }
             }
+        }
+        Slot result = guided && Style.size("grid_made") == 1 ? menuSlot(menu, now.grid().madeSlot()) : null;
+        if (result != null && now.look() != null && !key(GameUtil.itemName(result.getItem())).equals(key(now.grid().made()))) {
+            int x = left + result.x, y = top + result.y;
+            g.fill(x, y, x + 16, y + 16, AssistHud.argb(COVER, 1f));
+            ItemIcon.draw(g, now.look(), now.itemId(), now.icon(), x, y, 0xFFFFFFFF);
+            g.nextStratum();
+            g.fill(x, y, x + 16, y + 16, AssistHud.argb(COVER, Style.share("grid_fade")));
         }
         for (int[] f : faded) {
             g.fill(f[0], f[1], f[0] + 16, f[1] + 16, AssistHud.argb(COVER, Style.share(f[2] == 1 ? "grid_dim" : "grid_fade")));
@@ -182,32 +189,35 @@ public final class GhostGrid {
             if (first == null) first = slot;
             lit.add(new int[]{left + slot.x, top + slot.y});
             if (slot.getItem().getCount() > 1)
-                counts.add(new Object[]{left + slot.x, top + slot.y, Integer.toString(slot.getItem().getCount()), "text", "count"});
+                counts.add(new Object[]{left + slot.x, top + slot.y, "count", slot.getItem().getCount(), 0, ""});
         }
         if (first != null) AssistHud.renderHighlightArea(g, menu, left + first.x, top + first.y, lit, false, 0, 0);
         if (!old.isEmpty()) AssistHud.renderDepositSlots(g, old);
         g.nextStratum();
         for (Object[] c : counts) {
-            number(g, (String) c[2], (Integer) c[0], (Integer) c[1], (String) c[4], Style.color((String) c[3]),
-                    "count".equals(c[4]) ? 1f : Style.share("grid_number"), "need".equals(c[3]));
+            int want = (Integer) c[3], there = (Integer) c[4];
+            label((String) c[2]).draw(g, (Integer) c[0], (Integer) c[1], Label.values("n", Integer.toString(want - there),
+                    "need", Integer.toString(want), "have", Integer.toString(there), "item", GameUtil.strip((String) c[5]).trim()));
+        }
+        Slot made = guided ? menuSlot(menu, now.grid().madeSlot()) : null;
+        if (made != null && now.grid().left() > 0) {
+            int done = Math.max(0, now.grid().of() - now.grid().left());
+            label("left").draw(g, left + made.x, top + made.y, Label.values("n", Integer.toString(now.grid().left()),
+                    "of", Integer.toString(now.grid().of()), "done", Integer.toString(done), "item", now.grid().made()));
         }
         return first != null;
     }
 
-    public static void number(GuiGraphicsExtractor g, String text, int x, int y, String at, int rgb, float scale, boolean plate) {
-        var font = Minecraft.getInstance().font;
-        float w = font.width(text) * scale, h = 8 * scale;
-        boolean right = !at.endsWith("left"), low = !at.startsWith("top");
-        float tx = right ? x + 17 - w : x, ty = low ? y + 17 - h : y;
-        if (plate && Style.size("grid_plate") > 0) {
-            int px = right ? (int) Math.floor(tx) - 1 : x - 1, py = low ? (int) Math.floor(ty) - 1 : y - 1;
-            g.fill(px, py, px + (int) Math.ceil(w) + 1, py + (int) Math.ceil(h) + 1, AssistHud.argb(0x000000, Style.share("grid_plate")));
-        }
-        g.pose().pushMatrix();
-        g.pose().translate(tx, ty);
-        g.pose().scale(scale, scale);
-        g.text(font, text, 0, 0, AssistHud.argb(rgb, 1f), true);
-        g.pose().popMatrix();
+    static Label label(String name) {
+        int over = Style.size("grid_missing");
+        Label base = switch (name) {
+            case "need" -> Label.plain(over == 4 ? "{need}" : "+{n}",
+                    over == 2 ? "top_right" : over == 3 ? "bottom_left" : over == 4 ? "count" : "top_left")
+                    .look("need", Style.size("grid_number")).back(Style.size("grid_plate"));
+            case "left" -> Label.plain("{n} left", "under").back(75);
+            default -> Label.plain("{n}", "count");
+        };
+        return Style.label(name, base);
     }
 
     private static Slot menuSlot(AbstractContainerScreen<?> menu, int index) {

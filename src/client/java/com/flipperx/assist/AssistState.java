@@ -73,7 +73,7 @@ public final class AssistState {
         }
     }
 
-    public record Spot(int slot, boolean click, String color, String text, String at, String textColor) {
+    public record Spot(int slot, boolean click, String color, String text, String at, String textColor, String style) {
         static java.util.List<Spot> list(com.google.gson.JsonElement e) {
             if (e == null || !e.isJsonArray()) return java.util.List.of();
             java.util.List<Spot> out = new java.util.ArrayList<>();
@@ -84,14 +84,15 @@ public final class AssistState {
                 out.add(new Spot(o.get("slot").getAsInt(),
                         o.has("click") && o.get("click").isJsonPrimitive() && o.get("click").getAsBoolean(),
                         Step.str(o, "color", null), Step.str(o, "text", ""), Step.str(o, "at", "top_left"),
-                        Step.str(o, "text_color", "text")));
+                        Step.str(o, "text_color", "text"), Step.str(o, "style", "spot")));
             }
             return java.util.List.copyOf(out);
         }
     }
 
-    public record Grid(String title, java.util.Set<Integer> blank, int madeSlot, String made, Map<String, String> words) {
-        public static final Grid NONE = new Grid("", java.util.Set.of(), -1, "", Map.of());
+    public record Grid(String title, java.util.Set<Integer> blank, int madeSlot, String made, Map<String, String> words,
+                       int left, int of) {
+        public static final Grid NONE = new Grid("", java.util.Set.of(), -1, "", Map.of(), 0, 0);
 
         static Grid from(com.google.gson.JsonElement e) {
             if (e == null || !e.isJsonObject()) return NONE;
@@ -106,7 +107,8 @@ public final class AssistState {
                     if (w.getValue().isJsonPrimitive() && words.size() < 30) words.put(w.getKey(), w.getValue().getAsString());
             }
             return new Grid(Step.str(o, "title", ""), java.util.Set.copyOf(blank),
-                    made.has("slot") ? made.get("slot").getAsInt() : -1, Step.str(made, "name", ""), Map.copyOf(words));
+                    made.has("slot") ? made.get("slot").getAsInt() : -1, Step.str(made, "name", ""), Map.copyOf(words),
+                    made.has("left") ? made.get("left").getAsInt() : 0, made.has("of") ? made.get("of").getAsInt() : 0);
         }
     }
 

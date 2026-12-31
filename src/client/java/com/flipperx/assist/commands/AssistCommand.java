@@ -3,6 +3,7 @@ package com.flipperx.assist.commands;
 import com.flipperx.assist.AssistClient;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -19,16 +20,11 @@ public final class AssistCommand {
     private AssistCommand() {}
 
     public static void register(CommandDispatcher<FabricClientCommandSource> dispatcher) {
-        dispatcher.register(ClientCommands.literal(OLD)
-                .then(ClientCommands.argument("args", StringArgumentType.greedyString()).executes(ctx -> {
-                    AssistClient.get().moved(StringArgumentType.getString(ctx, "args"));
-                    return 1;
-                }))
-                .executes(ctx -> {
-                    AssistClient.get().moved("");
-                    return 1;
-                }));
-        dispatcher.register(ClientCommands.literal(NAME)
+        for (String name : new String[]{NAME, OLD}) dispatcher.register(tree(name));
+    }
+
+    private static LiteralArgumentBuilder<FabricClientCommandSource> tree(String name) {
+        return ClientCommands.literal(name)
                 .then(ClientCommands.literal("hud").then(ClientCommands.literal("reset").executes(ctx -> {
                     AssistClient.get().resetHud();
                     return 1;
@@ -241,6 +237,6 @@ public final class AssistCommand {
                 .executes(ctx -> {
                     AssistClient.get().printHelp();
                     return 1;
-                }));
+                });
     }
 }

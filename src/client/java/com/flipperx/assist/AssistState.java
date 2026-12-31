@@ -73,6 +73,43 @@ public final class AssistState {
         }
     }
 
+    public record Spot(int slot, boolean click, String color, String text, String at, String textColor) {
+        static java.util.List<Spot> list(com.google.gson.JsonElement e) {
+            if (e == null || !e.isJsonArray()) return java.util.List.of();
+            java.util.List<Spot> out = new java.util.ArrayList<>();
+            for (var v : e.getAsJsonArray()) {
+                if (!v.isJsonObject() || out.size() >= 60) continue;
+                JsonObject o = v.getAsJsonObject();
+                if (!o.has("slot") || !o.get("slot").isJsonPrimitive()) continue;
+                out.add(new Spot(o.get("slot").getAsInt(),
+                        o.has("click") && o.get("click").isJsonPrimitive() && o.get("click").getAsBoolean(),
+                        Step.str(o, "color", null), Step.str(o, "text", ""), Step.str(o, "at", "top_left"),
+                        Step.str(o, "text_color", "text")));
+            }
+            return java.util.List.copyOf(out);
+        }
+    }
+
+    public record Grid(String title, java.util.Set<Integer> blank, int madeSlot, String made, Map<String, String> words) {
+        public static final Grid NONE = new Grid("", java.util.Set.of(), -1, "", Map.of());
+
+        static Grid from(com.google.gson.JsonElement e) {
+            if (e == null || !e.isJsonObject()) return NONE;
+            JsonObject o = e.getAsJsonObject();
+            java.util.Set<Integer> blank = new java.util.HashSet<>();
+            if (o.has("blank") && o.get("blank").isJsonArray())
+                for (var v : o.getAsJsonArray("blank")) blank.add(v.getAsInt());
+            JsonObject made = o.has("made") && o.get("made").isJsonObject() ? o.getAsJsonObject("made") : new JsonObject();
+            Map<String, String> words = new HashMap<>();
+            if (o.has("words") && o.get("words").isJsonObject()) {
+                for (var w : o.getAsJsonObject("words").entrySet())
+                    if (w.getValue().isJsonPrimitive() && words.size() < 30) words.put(w.getKey(), w.getValue().getAsString());
+            }
+            return new Grid(Step.str(o, "title", ""), java.util.Set.copyOf(blank),
+                    made.has("slot") ? made.get("slot").getAsInt() : -1, Step.str(made, "name", ""), Map.copyOf(words));
+        }
+    }
+
     public record Cue(String above, String countdown, String button, String action, String detail, String blocked,
                       String menu, String world) {
         static final Cue NONE = new Cue("", "", "", "", "", "", "", "");
@@ -108,16 +145,16 @@ public final class AssistState {
                        String label, String hint, String itemId, String itemName, String icon,
                        ItemIcon.Look look, SignOf signOf, long keepMs, Map<Integer, String> depositSlots,
                        long coolStart, long coolEnd, Guard guard, java.util.List<Ghost> ghosts, Cue cue,
-                       boolean fill, Hand hand) {
+                       boolean fill, Hand hand, java.util.List<Spot> spots, Grid grid) {
         public static final Step NONE =
                 new Step("wait", "", -1, "left", "", "", null, null, null, null, SignOf.NONE, 0, Map.of(), 0, 0,
-                        Guard.NONE, java.util.List.of(), Cue.NONE, false, Hand.NONE);
+                        Guard.NONE, java.util.List.of(), Cue.NONE, false, Hand.NONE, java.util.List.of(), Grid.NONE);
 
         public Step(String kind, String text, int slot, String click, String label, String hint, String itemId,
                     String itemName, String icon, ItemIcon.Look look, SignOf signOf, long keepMs,
                     Map<Integer, String> depositSlots) {
             this(kind, text, slot, click, label, hint, itemId, itemName, icon, look, signOf, keepMs, depositSlots, 0, 0,
-                    Guard.NONE, java.util.List.of(), Cue.NONE, false, Hand.NONE);
+                    Guard.NONE, java.util.List.of(), Cue.NONE, false, Hand.NONE, java.util.List.of(), Grid.NONE);
         }
 
         public static Step from(JsonObject o) {
@@ -146,7 +183,13 @@ public final class AssistState {
                     Guard.from(o.get("guard")),
                     Ghost.list(o.get("ghosts")), Cue.from(o.get("cue")),
                     o.has("fill") && o.get("fill").isJsonPrimitive() && o.get("fill").getAsBoolean(),
-                    Hand.from(o.get("hand")));
+                    Hand.from(o.get("hand")), Spot.list(o.get("spots")), Grid.from(o.get("grid")));
+        }
+
+        public boolean takes(int at) {
+            if (at == slot) return true;
+            for (Spot s : spots) if (s.click() && s.slot() == at) return true;
+            return false;
         }
 
         public boolean cooling(long now) {
@@ -189,7 +232,7 @@ public final class AssistState {
         public boolean isSign()    { return "sign".equals(kind); }
         public boolean isNpc()     { return "npc".equals(kind); }
         public boolean isPlayers() {
-            return isCommand() || isNpc() || isClick() || isSign() || "close".equals(kind);
+            return isCommand() || isNpc() || isClick() || isSign() || "close".equals(kind) || "place".equals(kind);
         }
 
         public Step ahead(int atSlot, Step current) {
@@ -197,7 +240,7 @@ public final class AssistState {
             return new Step(kind, text, atSlot, click, label, hint, itemId,
                     same ? current.itemName : itemName, same ? current.icon : icon,
                     same ? current.look : look, signOf, keepMs, depositSlots, coolStart, coolEnd, guard, ghosts, cue,
-                    fill, hand);
+                    fill, hand, spots, grid);
         }
 
         public boolean reads(Step other) {
@@ -293,8 +336,6 @@ public final class AssistState {
         else if (!value) beginDim();
     }
 
-    // A clicked slot can still match the old menu. Retire its visual cue immediately
-    // without disabling the input guards while waiting for the next instruction.
     public void targetClicked() {
         if (!step.isClick() || step.guard().clicks() > 1 || step.cooling(System.currentTimeMillis())) return;
         awaitingStep = true;

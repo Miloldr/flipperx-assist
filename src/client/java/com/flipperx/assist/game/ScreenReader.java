@@ -48,6 +48,8 @@ public final class ScreenReader {
             o.addProperty("title", screen == null ? "" : screen.getTitle().getString());
             o.add("slots", slots(false));
             o.add("player_slots", slots(true));
+            JsonObject carried = carried();
+            if (carried != null) o.add("carried", carried);
             JsonObject gotoButton = com.flipperx.assist.AssistClient.gotoReport(screen);
             if (gotoButton != null) o.add("goto", gotoButton);
         }
@@ -105,6 +107,16 @@ public final class ScreenReader {
             arr.add(s);
         }
         return arr;
+    }
+
+    private static JsonObject carried() {
+        AbstractContainerMenu h = GameUtil.handler();
+        ItemStack st = h == null ? null : h.getCarried();
+        if (st == null || st.isEmpty()) return null;
+        JsonObject o = new JsonObject();
+        o.addProperty("name", GameUtil.itemName(st));
+        o.addProperty("count", st.getCount());
+        return o;
     }
 
     private static JsonArray inventory() {

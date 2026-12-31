@@ -153,7 +153,7 @@ public final class Misclick {
     }
 
     public static boolean wrong(Step step, int slot, int button) {
-        if (!step.isClick() || step.slot() < 0) return false;
+        if (!step.isClick() || step.slot() < 0 || slot != step.slot() && step.takes(slot)) return false;
         if (slot == step.slot()) {
             return step.guard().button() != null && !step.guard().button().equals(button == 1 ? "right" : "left");
         }

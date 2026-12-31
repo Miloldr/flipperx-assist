@@ -32,7 +32,7 @@ public class HudCheck {
         check(halfway < 1f && halfway > 0.4f, "Fade over multiple frames");
         check(AssistHud.stepAlpha(start, start + 100) == 0.4f, "Reach 40% after 100ms");
         state.receiveStep(loading, true);
-        state.current(true); // The old slot is still present in the menu.
+        state.current(true);
         check(!state.showTarget() && state.dimSince() == start, "A pending reply cannot relight the old slot");
         check(state.step() == order && AssistHud.stepAlpha(start, start + 5000) == 0.4f,
                 "Keep the original instruction through long waits");

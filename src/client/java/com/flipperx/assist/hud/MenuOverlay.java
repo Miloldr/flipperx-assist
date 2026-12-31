@@ -7,6 +7,7 @@ import com.flipperx.assist.game.GotoButton;
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.port.Port;
+import com.flipperx.assist.ui.Style;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import com.flipperx.assist.game.Location;
@@ -36,10 +37,18 @@ public final class MenuOverlay {
         boolean drawn = false;
         AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) self;
         int left = acc.bzassist$getLeftPos(), top = acc.bzassist$getTopPos();
-        if (Location.skyBlock() && state.running() && state.showTarget() && step.isClick() && step.slot() >= 0) {
-            List<Slot> targets = Misclick.targets(self, step.slot());
+        boolean guided = false;
+        try {
+            guided = GhostGrid.guide(self, step, Location.skyBlock() && state.running()
+                    && (state.showTarget() || "place".equals(step.kind())));
+        } catch (Throwable ignored) {
+        }
+        if (!guided && Location.skyBlock() && state.running() && state.showTarget() && step.isClick() && step.slot() >= 0) {
+            List<Slot> targets = new ArrayList<>(Misclick.targets(self, step.slot()));
             if (!targets.isEmpty()) {
                 Slot own = targets.stream().filter(s -> s.index == step.slot()).findFirst().orElse(targets.get(0));
+                for (Slot slot : self.getMenu().slots)
+                    if (slot.index != step.slot() && step.takes(slot.index)) targets.add(slot);
                 List<int[]> at = new ArrayList<>();
                 for (Slot slot : targets) at.add(new int[]{left + slot.x, top + slot.y});
                 AssistHud.renderHighlightArea(graphics, self, left + own.x, top + own.y, at,
@@ -59,12 +68,13 @@ public final class MenuOverlay {
                 drawn = true;
             }
         }
-        if (Location.skyBlock() && state.running() && state.showTarget() && !step.ghosts().isEmpty()) {
+        if (guided || Location.skyBlock() && state.running() && state.showTarget() && !step.ghosts().isEmpty()) {
             try {
-                GhostGrid.draw(graphics, self, step);
+                drawn |= GhostGrid.draw(graphics, self, step);
             } catch (Throwable ignored) {
             }
         }
+        if (Location.skyBlock() && state.running() && state.showTarget()) spots(graphics, self, step, left, top);
         try {
             com.flipperx.assist.game.Locks.draw(graphics, self);
         } catch (Throwable ignored) {
@@ -83,6 +93,18 @@ public final class MenuOverlay {
         }
         AssistHud.render(graphics, state);
         ProfitPops.render(graphics);
+    }
+
+    private static void spots(GuiGraphicsExtractor g, AbstractContainerScreen<?> menu, Step step, int left, int top) {
+        for (AssistState.Spot spot : step.spots()) {
+            if (spot.color() == null && spot.text().isEmpty()) continue;
+            for (Slot slot : menu.getMenu().slots) {
+                if (slot.index != spot.slot()) continue;
+                int x = left + slot.x, y = top + slot.y;
+                if (spot.color() != null) GhostGrid.ring(g, x - 1, y - 1, x + 17, y + 17, AssistHud.argb(Style.color(spot.color()), 1f));
+                if (!spot.text().isEmpty()) GhostGrid.number(g, spot.text(), x, y, spot.at(), Style.color(spot.textColor()), 1f);
+            }
+        }
     }
 
     private static void label(GuiGraphicsExtractor g, AbstractContainerScreen<?> menu, Slot target,

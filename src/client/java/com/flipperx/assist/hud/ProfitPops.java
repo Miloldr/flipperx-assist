@@ -96,7 +96,7 @@ public final class ProfitPops {
             float t = (now - p.born()) / life;
             float rise = p.rise() * AssistHud.easeOut3(t);
             float alpha = Math.min(1f, (now - p.born()) / 90f) * (t < 0.62f ? 1f : 1f - (t - 0.62f) / 0.38f);
-            float scale = p.scale();
+            float scale = Style.share(p.big() ? "pop_big" : "pop_small");
             if (p.big()) {
                 float k = Math.min(1f, (now - p.born()) / POP_IN_MS);
                 scale *= 1f + 0.3f * (1f - AssistHud.easeOut3(k));

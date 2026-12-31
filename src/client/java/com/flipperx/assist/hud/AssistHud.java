@@ -29,11 +29,8 @@ import java.util.List;
 public final class AssistHud {
     private AssistHud() {}
 
-    private static final int LINE = 11;
     private static int pad = 7;
-    private static final int TOP = 8;
     private static final int NARROW = 140;
-    private static final int EDGE_BAR = 3;
     private static final int MIN_WIDTH = 100;
     private static final int TEXT_GAP = 8;
     private static final int MENU_W = 176;
@@ -71,7 +68,7 @@ public final class AssistHud {
 
     private record Line(FormattedCharSequence text, String color, boolean step, boolean notice) {}
 
-    private record Text(FormattedCharSequence text, int x, int y, String color) {}
+    private record Text(FormattedCharSequence text, float x, int y, String color, float scale) {}
 
     private record Head(String text, String aside, boolean icon) {}
 
@@ -120,14 +117,14 @@ public final class AssistHud {
 
         if (running) AssistClient.stepDrawn(state.step().label());
         ModConfig cfg = ModConfig.get();
-        float s = 1f;
+        float base = Style.share("panel_scale"), s = base;
         int full = full(g, s);
         boolean manual = cfg.hudX >= 0;
         int room = room(g, manual, full, s);
         boolean beside = room >= MIN_WIDTH;
         int guiScale = mc.getWindow().getGuiScale();
         for (int p = guiScale - 1; !beside && !manual && p >= 1; p--) {
-            float t = p / (float) guiScale;
+            float t = base * p / guiScale;
             int r = room(g, manual, full(g, t), t);
             if (r >= MIN_WIDTH) {
                 s = t;
@@ -142,33 +139,42 @@ public final class AssistHud {
         Font font = mc.font;
         Step step = shown(state);
         long dimSince = running && step != SLOW ? state.dimSince() : 0;
-        float stepAlpha = stepAlpha(dimSince, now);
+        float stepAlpha = GhostGrid.line().isEmpty() ? stepAlpha(dimSince, now) : 1f;
 
         AssistClient client = AssistClient.get();
         boolean menu = GameUtil.shownScreen() instanceof AbstractContainerScreen<?>
                 || GameUtil.shownScreen() instanceof AbstractSignEditScreen;
         AssistState.Hand hand = running && !menu ? inHand(step) : AssistState.Hand.NONE;
+        String guide = running && step != SLOW ? GhostGrid.line() : "";
         Head head = !hand.text().isEmpty() ? new Head(hand.text(), "", false)
-                : running ? head(step, menu, client == null ? null : client.autocommandKey())
+                : !guide.isEmpty() ? new Head(guide, "", true) : running ? head(step, menu, client == null ? null : client.autocommandKey())
                 : new Head("Bazaar Assist", "", false);
         boolean icon = head.icon() && step.itemId() != null;
-        int indent = icon ? 21 : 0;
-        List<FormattedCharSequence> title = font.split(Component.literal(head.text()), inner - indent);
-        int asideAt = font.width(head.text() + " ");
-        boolean asideFits = title.size() == 1 && asideAt + font.width(head.aside()) <= inner - indent;
+        float titled = Style.share("panel_title"), noted = Style.share("panel_note"), iconic = Style.share("panel_icon");
+        int row = row(titled), noteRow = row(noted), top = Style.size("panel_top");
+        boolean shadow = Style.size("panel_shadow") == 1;
+        icon &= iconic > 0f;
+        int indent = icon ? Math.round(16 * iconic) + 5 : 0;
+        List<FormattedCharSequence> title = new ArrayList<>(font.split(Component.literal(head.text()), Math.round((inner - indent) / titled)));
+        if (!guide.isEmpty()) while (title.size() < Style.size("grid_lines")) title.add(FormattedCharSequence.EMPTY);
+        float asideAt = font.width(head.text() + " ") * titled;
+        boolean asideFits = title.size() == 1 && asideAt + font.width(head.aside()) * titled <= inner - indent;
+        int notesIn = Math.round(inner / noted);
 
         List<Line> notes = new ArrayList<>();
-        if (!head.aside().isEmpty() && !asideFits) add(notes, font, head.aside(), inner, "dim", true, false);
+        if (!head.aside().isEmpty() && !asideFits) add(notes, font, head.aside(), notesIn, "dim", true, false);
         boolean blocked = running && state.showTarget() && !step.cue().blocked().isBlank() && Misclick.blocked(step);
-        if (blocked) add(notes, font, step.cue().blocked(), inner, "bad", true, false);
-        else add(notes, font, !hand.text().isEmpty() ? hand.why() : running ? step.hint() : state.status(), inner, "dim", true, false);
-        add(notes, font, state.notice(), inner, "warn", false, true);
+        if (blocked) add(notes, font, step.cue().blocked(), notesIn, "bad", true, false);
+        else add(notes, font, !hand.text().isEmpty() ? hand.why() : !guide.isEmpty() ? GhostGrid.under()
+                : running ? step.hint() : state.status(), notesIn, "dim", true, false);
+        add(notes, font, state.notice(), notesIn, "warn", false, true);
         var incident = state.incident();
-        if (incident != null) add(notes, font, incident.label() + ": " + incident.text(), inner,
+        if (incident != null) add(notes, font, incident.label() + ": " + incident.text(), notesIn,
                 "downtime".equals(incident.severity()) ? "bad" : "warn", false, false);
-        if (state.linked()) add(notes, font, state.cookieWarning(), inner, "bad", false, false);
+        if (state.linked()) add(notes, font, state.cookieWarning(), notesIn, "bad", false, false);
 
-        int y = TOP + title.size() * LINE + (icon && title.size() == 1 && !notes.isEmpty() ? 2 : 0) + notes.size() * LINE + 5;
+        int iconGap = icon && title.size() == 1 ? Math.max(0, Math.round(16 * iconic) - 14) : 0;
+        int y = top + title.size() * row + (notes.isEmpty() ? 0 : iconGap) + notes.size() * noteRow + Style.size("panel_gap");
         boolean money = state.resumePending() || state.linked();
         List<Text> texts = new ArrayList<>();
         int moneyTop = y, blocksTop = -1;
@@ -179,7 +185,7 @@ public final class AssistHud {
                 case "money" -> {
                     if (!money) continue;
                     moneyTop = y;
-                    y += narrow ? 20 + LINE : 24;
+                    y += moneyHeight(narrow);
                 }
                 case "cells" -> { if (state.linked()) y = cells(font, texts, state.cells(), inner, right, y); }
                 case "blocks" -> {
@@ -192,8 +198,9 @@ public final class AssistHud {
                 default -> { }
             }
         }
-        boolean bar = finish != null || goal != null;
-        int height = y + (bar ? 5 : 3);
+        int barHeight = Style.size("panel_bar");
+        boolean bar = barHeight > 0 && (finish != null || goal != null);
+        int height = y + (bar ? barHeight + 2 : 3);
 
         int[] anchor = anchor(g, cfg, manual, width, height, beside, s);
         int gx = Math.round(anchor[0] * s), gy = Math.round(anchor[1] * s);
@@ -207,25 +214,36 @@ public final class AssistHud {
         g.pose().scale(s, s);
         Draw.panel(g, 0, 0, width, height, bar ? 2 : 0);
 
-        if (icon && ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), pad, TOP - 4, 0xFFFFFFFF) && stepAlpha < 1f) {
-            g.nextStratum();
-            g.fill(pad, TOP - 4, pad + 16, TOP + 12, Draw.argb("panel", 1f - stepAlpha));
+        if (icon) {
+            int iconTop = top + Math.round(4 * titled - 8 * iconic), side = Math.round(16 * iconic);
+            g.pose().pushMatrix();
+            g.pose().translate(pad, iconTop);
+            g.pose().scale(iconic, iconic);
+            boolean drew = ItemIcon.draw(g, step.look(), step.itemId(), step.icon(), 0, 0, 0xFFFFFFFF);
+            g.pose().popMatrix();
+            if (drew && stepAlpha < 1f) {
+                g.nextStratum();
+                g.fill(pad, iconTop, pad + side, iconTop + side, Draw.argb("panel", 1f - stepAlpha));
+            }
         }
-        int cursor = TOP;
+        int cursor = top;
+        int titleColor = argb(Style.color("title", "text"), stepAlpha);
         for (FormattedCharSequence line : title) {
-            g.text(font, line, pad + indent, cursor, Draw.argb("text", stepAlpha), true);
-            cursor += LINE;
+            Draw.text(g, font, line, pad + indent, cursor, titleColor, titled, shadow);
+            cursor += row;
         }
         if (asideFits && !head.aside().isEmpty())
-            g.text(font, head.aside(), pad + indent + asideAt, TOP, Draw.argb("dim", stepAlpha), true);
-        if (icon && title.size() == 1) cursor += 2;
+            Draw.text(g, font, Component.literal(head.aside()).getVisualOrderText(), pad + indent + asideAt, top,
+                    argb(Style.color("note", "dim"), stepAlpha), titled, shadow);
+        cursor += iconGap;
         for (Line line : notes) {
             float alpha = line.step() ? stepAlpha : line.notice() ? noticeAlpha(state, now) : 1f;
-            g.text(font, line.text(), pad, cursor, Draw.argb(line.color(), alpha), true);
-            cursor += LINE;
+            int rgb = "dim".equals(line.color()) ? Style.color("note", "dim") : Style.color(line.color());
+            Draw.text(g, font, line.text(), pad, cursor, argb(rgb, alpha), noted, shadow);
+            cursor += noteRow;
         }
-        if (money && Style.panel().contains("money")) drawMoney(g, font, state, right, moneyTop, now, narrow);
-        for (Text t : texts) g.text(font, t.text(), t.x(), t.y(), Draw.argb(t.color(), 1f), true);
+        if (money && Style.panel().contains("money")) drawMoney(g, font, state, right, moneyTop, now, narrow, shadow);
+        for (Text t : texts) Draw.text(g, font, t.text(), t.x(), t.y(), Draw.argb(t.color(), 1f), t.scale(), shadow);
         if (blocksTop >= 0) state.blocks().draw(g, font, pad, blocksTop, inner, 1f, 1f, -1, -1, new ArrayList<>());
         if (bar) drawBar(g, finish, goal, width, height, dt);
         g.pose().popMatrix();
@@ -236,34 +254,56 @@ public final class AssistHud {
         for (FormattedCharSequence line : font.split(Component.literal(text), width)) out.add(new Line(line, color, step, notice));
     }
 
+    private static int row(float scale) {
+        return Math.max(1, Math.round(Style.size("panel_row") * scale));
+    }
+
+    private static float moneyScale() {
+        int own = Style.size("panel_money");
+        return own > 0 ? Math.max(50, own) / 100f : Style.size("panel_big");
+    }
+
+    private static int moneyHeight(boolean narrow) {
+        int big = Math.round(8 * moneyScale()), rate = row(Style.share("panel_rate"));
+        return under(narrow) ? big + 4 + rate : Math.max(big + 8, 2 * rate + 2);
+    }
+
+    private static boolean under(boolean narrow) {
+        return narrow || Style.size("panel_rate_under") == 1;
+    }
+
     private static int cells(Font font, List<Text> out, List<AssistState.Cell> cells, int inner, int right, int y) {
+        float scale = Style.share("panel_cell");
+        int row = row(scale);
         for (int i = 0; i < cells.size(); i++) {
             AssistState.Cell a = cells.get(i), b = i + 1 < cells.size() ? cells.get(i + 1) : null;
-            if (b != null && font.width(a.text()) + TEXT_GAP + font.width(b.text()) <= inner) {
-                out.add(new Text(Component.literal(a.text()).getVisualOrderText(), pad, y, a.color()));
-                out.add(new Text(Component.literal(b.text()).getVisualOrderText(), right - font.width(b.text()), y, b.color()));
-                y += LINE;
+            if (b != null && (font.width(a.text()) + font.width(b.text())) * scale + TEXT_GAP <= inner) {
+                out.add(new Text(Component.literal(a.text()).getVisualOrderText(), pad, y, a.color(), scale));
+                out.add(new Text(Component.literal(b.text()).getVisualOrderText(), right - font.width(b.text()) * scale, y, b.color(), scale));
+                y += row;
                 i++;
                 continue;
             }
-            for (FormattedCharSequence line : font.split(Component.literal(a.text()), inner)) {
-                out.add(new Text(line, pad, y, a.color()));
-                y += LINE;
+            for (FormattedCharSequence line : font.split(Component.literal(a.text()), Math.round(inner / scale))) {
+                out.add(new Text(line, pad, y, a.color(), scale));
+                y += row;
             }
         }
         return y;
     }
 
     private static int pair(Font font, List<Text> out, String left, String value, int inner, int right, int y) {
-        boolean one = font.width(left) + TEXT_GAP + font.width(value) <= inner;
-        if (one) out.add(new Text(Component.literal(value).getVisualOrderText(), right - font.width(value), y, "dim"));
-        for (FormattedCharSequence line : font.split(Component.literal(left), inner)) {
-            out.add(new Text(line, pad, y, "text"));
-            y += LINE;
+        float scale = Style.share("panel_goal");
+        int row = row(scale), fits = Math.round(inner / scale);
+        boolean one = (font.width(left) + font.width(value)) * scale + TEXT_GAP <= inner;
+        if (one) out.add(new Text(Component.literal(value).getVisualOrderText(), right - font.width(value) * scale, y, "goal_right", scale));
+        for (FormattedCharSequence line : font.split(Component.literal(left), fits)) {
+            out.add(new Text(line, pad, y, "goal", scale));
+            y += row;
         }
-        if (!one) for (FormattedCharSequence line : font.split(Component.literal(value), inner)) {
-            out.add(new Text(line, pad, y, "dim"));
-            y += LINE;
+        if (!one) for (FormattedCharSequence line : font.split(Component.literal(value), fits)) {
+            out.add(new Text(line, pad, y, "goal_right", scale));
+            y += row;
         }
         return y;
     }
@@ -285,7 +325,7 @@ public final class AssistHud {
     }
 
     private static void drawMoney(GuiGraphicsExtractor g, Font font, AssistState state, int right, int top, long now,
-                                  boolean narrow) {
+                                  boolean narrow, boolean shadow) {
         double target = state.profit();
         if (Double.isNaN(shownProfit)) {
             shownProfit = countFrom = countTo = target;
@@ -298,10 +338,11 @@ public final class AssistHud {
         shownProfit = countFrom + (countTo - countFrom) * easeOut3(t);
 
         String value = plus(shownProfit);
-        int scale = Style.size("panel_big"), rgb = Style.color(shownProfit < 0 ? "bad" : "good");
-        while (scale > 1 && font.width(value) * scale > right - pad) scale--;
+        float scale = moneyScale(), most = (right - pad) / (float) Math.max(1, font.width(value));
+        int rgb = Style.color(shownProfit < 0 ? "loss" : "profit", shownProfit < 0 ? "bad" : "good");
+        if (scale > most) scale = scale > 1f ? Math.max(1f, scale == (int) scale ? (int) most : most) : scale;
         Draw.big(g, font, value, pad, top, scale, rgb, 1f);
-        int end = pad + font.width(value) * scale;
+        int end = pad + Math.round(font.width(value) * scale);
         moneyX = (pad + end) / 2f;
         moneyY = top;
 
@@ -314,28 +355,33 @@ public final class AssistHud {
         AssistState.RunTime run = state.runTime();
         String time = run == null ? "" : duration(run.secondsAt(now) / 3600.0);
         String gain = plus(delta);
-        String gainColor = delta < 0 ? "bad" : "good";
-        if (narrow) {
-            int y = top + 20;
-            put(g, font, rate, pad, y, "text", 1f - pop);
-            put(g, font, time, right - font.width(time), y, "dim", 1f);
-            put(g, font, gain, pad, y, gainColor, pop);
+        int gainColor = Style.color(delta < 0 ? "loss" : "profit", delta < 0 ? "bad" : "good");
+        int rateColor = Style.color("rate", "text"), timeColor = Style.color("time", "dim");
+        float small = Style.share("panel_rate");
+        float rateWide = font.width(rate) * small, timeWide = font.width(time) * small, gainWide = font.width(gain) * small;
+        if (under(narrow)) {
+            int y = top + Math.round(8 * moneyScale()) + 4;
+            put(g, font, rate, pad, y, rateColor, 1f - pop, small, shadow);
+            put(g, font, time, right - timeWide, y, timeColor, 1f, small, shadow);
+            put(g, font, gain, pad, y, gainColor, pop, small, shadow);
             return;
         }
-        boolean two = !rate.isEmpty() && !time.isEmpty() && end + TEXT_GAP + Math.max(font.width(rate), font.width(time)) <= right;
+        boolean two = !rate.isEmpty() && !time.isEmpty() && end + TEXT_GAP + Math.max(rateWide, timeWide) <= right;
+        int middle = top + Math.round(4 * moneyScale() - 4 * small);
         if (two) {
-            put(g, font, rate, right - font.width(rate), top - 1, "text", 1f - pop);
-            put(g, font, time, right - font.width(time), top + 9, "dim", 1f);
-        } else {
-            String one = rate.isEmpty() ? time : rate;
-            if (end + TEXT_GAP + font.width(one) <= right)
-                put(g, font, one, right - font.width(one), top + 4, rate.isEmpty() ? "dim" : "text", 1f - pop);
+            put(g, font, rate, right - rateWide, top - 1, rateColor, 1f - pop, small, shadow);
+            put(g, font, time, right - timeWide, top - 2 + row(small), timeColor, 1f, small, shadow);
+        } else if (end + TEXT_GAP + (rate.isEmpty() ? timeWide : rateWide) <= right) {
+            put(g, font, rate.isEmpty() ? time : rate, right - (rate.isEmpty() ? timeWide : rateWide), middle,
+                    rate.isEmpty() ? timeColor : rateColor, 1f - pop, small, shadow);
         }
-        put(g, font, gain, right - font.width(gain), two ? top - 1 : top + 4, gainColor, pop);
+        put(g, font, gain, right - gainWide, two ? top - 1 : middle, gainColor, pop, small, shadow);
     }
 
-    private static void put(GuiGraphicsExtractor g, Font font, String text, int x, int y, String color, float alpha) {
-        if (!text.isEmpty() && alpha > 0.04f) g.text(font, text, x, y, Draw.argb(color, alpha), true);
+    private static void put(GuiGraphicsExtractor g, Font font, String text, float x, int y, int rgb, float alpha, float scale,
+                            boolean shadow) {
+        if (!text.isEmpty() && alpha > 0.04f)
+            Draw.text(g, font, Component.literal(text).getVisualOrderText(), x, y, argb(rgb, alpha), scale, shadow);
     }
 
     private static void drawBar(GuiGraphicsExtractor g, AssistState.Finish finish, AssistState.Goal goal, int width,
@@ -351,7 +397,7 @@ public final class AssistHud {
         float k = approach(dt, GOAL_TAU_MS);
         barSolid += (solid - barSolid) * k;
         barLight += (light - barLight) * k;
-        int y = height - EDGE_BAR, x0 = 1, span = width - 2;
+        int y = height - Style.size("panel_bar"), x0 = 1, span = width - 2;
         g.fill(x0, y, x0 + span, height, Draw.argb("line", 0.16f));
         int lit = Math.round(span * barLight), done = Math.round(span * barSolid);
         if (lit > 0) g.fill(x0, y, x0 + lit, height, Draw.argb("past", 0.6f));
@@ -419,7 +465,7 @@ public final class AssistHud {
         int left = (int) (menu[0] / s);
         int top = Math.clamp(Math.round(menu[1] / s), 0, maxY);
         int right = (int) Math.ceil((menu[0] + menu[2]) / s) + GAP;
-        if (right + width <= gw) return new int[]{right, top};
+        if (right + width <= gw && (Style.size("panel_side") == 0 || left - width - GAP < 0)) return new int[]{right, top};
         return new int[]{Math.max(0, left - width - GAP), top};
     }
 

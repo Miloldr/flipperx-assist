@@ -7,6 +7,7 @@ import com.flipperx.assist.game.Location;
 import com.flipperx.assist.mixin.SignEditScreenAccessor;
 import com.flipperx.assist.port.Port;
 import com.flipperx.assist.ui.Draw;
+import com.flipperx.assist.ui.Style;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -45,8 +46,8 @@ public final class SignOverlay {
             return;
         }
         String heading = (search ? "Search: " : "price".equals(what) ? "Price per unit: " : "Amount: ") + want;
-        drawScaled(graphics, heading, cx, y, Draw.argb("text", 1f), 1.5f);
-        y += 18;
+        drawScaled(graphics, heading, cx, y, AssistHud.argb(Style.color("sign", "text"), 1f), Style.share("sign_big"));
+        y += Math.round(12 * Style.share("sign_big"));
 
         if (line != 0 && typed.isEmpty()) {
             drawCentered(graphics, "Type it on the first line of the sign", cx, y, Draw.argb("bad", 1f));

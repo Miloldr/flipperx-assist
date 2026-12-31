@@ -58,12 +58,14 @@ public final class Draw {
         g.text(f, label, tx, ty, argb(live ? "text" : "dim", alpha), true);
     }
 
-    public static void big(GuiGraphicsExtractor g, Font f, String text, int x, int y, int scale, int rgb, float alpha) {
-        if (scale <= 1) {
-            g.text(f, text, x, y, AssistHud.argb(rgb, alpha), true);
+    public static void big(GuiGraphicsExtractor g, Font f, String text, float x, float y, float scale, int rgb, float alpha) {
+        if (scale <= 1f) {
+            text(g, f, net.minecraft.network.chat.Component.literal(text).getVisualOrderText(), x, y,
+                    AssistHud.argb(rgb, alpha), scale, true);
             return;
         }
-        int dark = AssistHud.mix(rgb, 0x000000, 0.75f), off = Math.min(2, scale - 1);
+        int dark = AssistHud.mix(rgb, 0x000000, 0.75f);
+        float off = Math.clamp(scale - 1f, 0.5f, 2f);
         for (int pass = 0; pass < 2; pass++) {
             g.pose().pushMatrix();
             g.pose().translate(x + (pass == 0 ? off : 0), y + (pass == 0 ? off : 0));
@@ -71,6 +73,19 @@ public final class Draw {
             g.text(f, text, 0, 0, AssistHud.argb(pass == 0 ? dark : rgb, alpha), false);
             g.pose().popMatrix();
         }
+    }
+
+    public static void text(GuiGraphicsExtractor g, Font f, net.minecraft.util.FormattedCharSequence text, float x, float y,
+                            int argb, float scale, boolean shadow) {
+        if (scale == 1f && x == (int) x && y == (int) y) {
+            g.text(f, text, (int) x, (int) y, argb, shadow);
+            return;
+        }
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.text(f, text, 0, 0, argb, shadow);
+        g.pose().popMatrix();
     }
 
     public static void shade(GuiGraphicsExtractor g, int width, int height, int full, int end, float alpha) {

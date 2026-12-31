@@ -20,7 +20,10 @@ public final class Style {
             Map.entry("text", 0xFFFFFF), Map.entry("dim", 0xAAAAAA), Map.entry("good", 0x55FF55),
             Map.entry("bad", 0xFF8078), Map.entry("warn", 0xFFD27A), Map.entry("panel", 0x14120F),
             Map.entry("line", 0xFFFFFF), Map.entry("past", 0xD9D5CB), Map.entry("main", 0xF4F2EC),
-            Map.entry("main_edge", 0xA9A294), Map.entry("main_text", 0x1A1714), Map.entry("shade", 0x000000));
+            Map.entry("main_edge", 0xA9A294), Map.entry("main_text", 0x1A1714), Map.entry("shade", 0x000000),
+            Map.entry("need", 0xFFB13B), Map.entry("wrong", 0xE5484D));
+    private static final java.util.Set<String> PARTS = java.util.Set.of(
+            "title", "note", "profit", "loss", "rate", "time", "goal", "goal_right", "sign");
     private static final Map<String, int[]> SIZES = Map.ofEntries(
             Map.entry("panel_alpha", new int[]{84, 30, 100}), Map.entry("line_alpha", new int[]{41, 10, 100}),
             Map.entry("track_alpha", new int[]{18, 5, 60}), Map.entry("shade_alpha", new int[]{80, 30, 95}),
@@ -39,7 +42,20 @@ public final class Style {
             Map.entry("npc_turn", new int[]{0, -90, 90}), Map.entry("npc_pitch", new int[]{2, -30, 80}),
             Map.entry("own_name", new int[]{1, 0, 1}), Map.entry("camera_keep", new int[]{9, 3, 40}), Map.entry("turn_player", new int[]{1, 0, 1}),
             Map.entry("player_turn", new int[]{30, -180, 180}), Map.entry("hide_names", new int[]{0, 0, 1}),
-            Map.entry("hide_others", new int[]{1, 0, 2}));
+            Map.entry("hide_others", new int[]{1, 0, 2}),
+            Map.entry("grid_guide", new int[]{1, 0, 1}), Map.entry("grid_take", new int[]{1, 0, 2}),
+            Map.entry("grid_fade", new int[]{66, 0, 95}), Map.entry("grid_dim", new int[]{86, 0, 95}),
+            Map.entry("grid_missing", new int[]{1, 0, 4}), Map.entry("grid_number", new int[]{100, 50, 100}),
+            Map.entry("grid_lines", new int[]{2, 1, 3}),
+            Map.entry("panel_scale", new int[]{100, 50, 200}), Map.entry("panel_title", new int[]{100, 50, 300}),
+            Map.entry("panel_note", new int[]{100, 50, 300}), Map.entry("panel_money", new int[]{0, 0, 400}),
+            Map.entry("panel_rate", new int[]{100, 50, 300}), Map.entry("panel_cell", new int[]{100, 50, 300}),
+            Map.entry("panel_goal", new int[]{100, 50, 300}), Map.entry("panel_icon", new int[]{100, 0, 300}),
+            Map.entry("panel_row", new int[]{11, 8, 20}), Map.entry("panel_top", new int[]{8, 2, 20}),
+            Map.entry("panel_gap", new int[]{5, 0, 20}), Map.entry("panel_bar", new int[]{3, 0, 10}),
+            Map.entry("panel_shadow", new int[]{1, 0, 1}), Map.entry("panel_rate_under", new int[]{0, 0, 1}),
+            Map.entry("panel_side", new int[]{0, 0, 1}), Map.entry("pop_big", new int[]{200, 50, 400}),
+            Map.entry("pop_small", new int[]{100, 50, 300}), Map.entry("sign_big", new int[]{150, 50, 300}));
 
     private static final List<Tab> TABS = List.of(
             new Tab("controls", "Controls", List.of("key.start", "key.stop", "key.passive", "key.command", "key.unlock")),
@@ -67,7 +83,7 @@ public final class Style {
         Map<String, Integer> c = new HashMap<>(COLORS), s = new HashMap<>();
         if (msg.has("colors") && msg.get("colors").isJsonObject()) {
             for (Map.Entry<String, JsonElement> e : msg.getAsJsonObject("colors").entrySet()) {
-                Integer rgb = COLORS.containsKey(e.getKey()) ? hex(text(e.getValue())) : null;
+                Integer rgb = COLORS.containsKey(e.getKey()) || PARTS.contains(e.getKey()) ? hex(text(e.getValue())) : null;
                 if (rgb != null) c.put(e.getKey(), rgb);
             }
         }
@@ -170,7 +186,7 @@ public final class Style {
     }
 
     public static int color(String name) {
-        return color(name, "text");
+        return color(name, "goal_right".equals(name) ? "dim" : "text");
     }
 
     public static int color(String name, String fallback) {

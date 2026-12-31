@@ -268,7 +268,7 @@ public class AssistClient implements ClientModInitializer {
         client.lastClickedName = GameUtil.strip(raw).trim();
         GotoButton.clicked(GameUtil.screenTitle(), raw, slot.getItem());
         AssistState.Step step = STATE.step();
-        if (STATE.running() && STATE.current() && step.isClick() && step.slot() == slot.index) {
+        if (STATE.running() && STATE.current() && step.isClick() && step.takes(slot.index)) {
             STATE.targetClicked();
             client.clickedSlot = slot.index;
             client.clickedHash = client.screenHash();
@@ -2255,11 +2255,6 @@ public class AssistClient implements ClientModInitializer {
 
     public List<String> serverCommands() {
         return serverCommands;
-    }
-
-    public void moved(String args) {
-        String now = "/assist" + (args.isBlank() ? "" : " " + args.trim());
-        chat(Component.literal("Use ").append(Chat.button(now, now)).append(" instead."));
     }
 
     public void command(String args) {

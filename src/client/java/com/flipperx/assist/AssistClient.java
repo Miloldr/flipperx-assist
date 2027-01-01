@@ -744,10 +744,16 @@ public class AssistClient implements ClientModInitializer {
 
     private void sendStepCommand(Minecraft client) {
         if (!autocommandOn() || client.player == null || GameUtil.currentScreen() != null) return;
+        if (!STATE.running()) return;
         AssistState.Step step = STATE.step();
-        if (!STATE.running() || !STATE.current() || !step.isCommand() || !Commands.sends(step.text())) return;
         long now = System.currentTimeMillis();
-        if (step.text().equals(sentCommand) && now - sentCommandAt < RESEND_AFTER_MS) return;
+        String why = !STATE.current() || "wait".equals(step.kind()) && step.label().isEmpty() ? Style.text("command.loading", "The next step is still loading.")
+                : !step.isCommand() || !Commands.sends(step.text()) ? Style.text("command.none", "This step has no command.")
+                : step.text().equals(sentCommand) && now - sentCommandAt < RESEND_AFTER_MS ? Style.text("command.sent", "Already sent.") : null;
+        if (why != null) {
+            STATE.notice(why, 2000);
+            return;
+        }
         sentCommand = step.text();
         sentCommandAt = now;
         client.player.connection.sendCommand(step.text());

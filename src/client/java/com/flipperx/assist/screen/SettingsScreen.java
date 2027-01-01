@@ -694,6 +694,7 @@ public final class SettingsScreen extends Screen {
             KeyMapping.Category c = other.getCategory();
             if (c == KeyMapping.Category.DEBUG || c == KeyMapping.Category.CREATIVE
                     || c == KeyMapping.Category.SPECTATOR) continue;
+            if (key == keyFor("unlock") && c != KeyMapping.Category.INVENTORY && c != key.getCategory()) continue;
             if (other != key && key.same(other)) return Component.translatable(other.getName()).getString();
         }
         return null;

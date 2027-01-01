@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.game.Misclick;
+import com.flipperx.assist.game.MenuKeys;
 import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -44,7 +45,10 @@ public final class MenuOverlay {
                     state.showTarget() || "place".equals(step.kind()));
         } catch (Throwable ignored) {
         }
-        if (!guided && Location.skyBlock() && state.running() && step.isClick() && step.slot() >= 0) {
+        if (!guided) drawn = MenuKeys.drawTarget(graphics, self);
+        MenuKeys.drawAsk(graphics, self, mouseX, mouseY);
+        if (!guided && !drawn && !MenuKeys.finishing(self)
+                && Location.skyBlock() && state.running() && step.isClick() && step.slot() >= 0) {
             List<Slot> targets = new ArrayList<>();
             boolean exact = step.exact();
             if (!exact && state.stillLit(step.slot())) targets.addAll(Misclick.targets(self, step.slot()));

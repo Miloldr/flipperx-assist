@@ -12,6 +12,7 @@ import com.flipperx.assist.game.ModCompat;
 import com.flipperx.assist.game.Hooks;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.game.ScreenReader;
+import com.flipperx.assist.game.MenuKeys;
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.GhostText;
 import com.flipperx.assist.hud.ProfitPops;
@@ -262,8 +263,17 @@ public class AssistClient implements ClientModInitializer {
     }
 
     public static void slotClicked(Slot slot) {
+        slotClicked(slot, false);
+    }
+
+    public static void keyClicked(Slot slot) {
+        slotClicked(slot, true);
+    }
+
+    private static void slotClicked(Slot slot, boolean byKey) {
         AssistClient client = instance;
         if (client == null) return;
+        MenuKeys.clicked(slot);
         String raw = GameUtil.rawName(slot.getItem());
         client.lastClickedName = GameUtil.strip(raw).trim();
         GotoButton.clicked(GameUtil.screenTitle(), raw, slot.getItem());
@@ -284,6 +294,7 @@ public class AssistClient implements ClientModInitializer {
         o.addProperty("slot", slot.index);
         o.addProperty("name", raw);
         o.addProperty("view_id", System.identityHashCode(GameUtil.currentScreen()));
+        if (byKey) o.addProperty("key", true);
         client.clickToReport = o;
         client.forceReport = true;
         if (STATE.running() && client.lag.on()) client.lag.due(true);
@@ -817,6 +828,16 @@ public class AssistClient implements ClientModInitializer {
                 Component.literal("Turn it on"), Component.literal("Cancel")));
     }
 
+    public void setMenuSwitch(String id, boolean on) {
+        if (on && !allowed(id)) {
+            premium(id);
+            return;
+        }
+        config.menuSwitches.put(id, on);
+        config.save();
+        helperChanged(id, on);
+    }
+
     public boolean gotoOn() {
         return config.gotoButton && allowed("goto") && Location.skyBlock();
     }
@@ -1005,7 +1026,7 @@ public class AssistClient implements ClientModInitializer {
                 case "autocommand" -> config.autocommand;
                 case "goto" -> config.gotoButton;
                 case "tab_fill" -> config.tabFill;
-                default -> false;
+                default -> MenuKeys.switched(helper);
             };
             if (allowed(helper)) {
                 helpersStopped.remove(helper);
@@ -1354,6 +1375,8 @@ public class AssistClient implements ClientModInitializer {
         JsonObject tick = ScreenReader.tick();
         tick.addProperty("quiet_ms", Math.max(0, now - shapeSince));
         if (clickToReport != null) tick.add("clicked", clickToReport);
+        JsonObject keys = MenuKeys.report();
+        if (keys != null) tick.add("keys", keys);
         long seq = reports.next();
         if (reports.numbered()) {
             tick.addProperty("seq", seq);
@@ -1678,6 +1701,7 @@ public class AssistClient implements ClientModInitializer {
             case "tpm_challenge" -> tpm.onChallenge(msg);
             case "auth_err" -> {
                 authSent = false;
+                MenuKeys.receive(new JsonObject());
                 STATE.disconnected();
                 STATE.forgetResume();
                 Locks.clear();
@@ -1689,6 +1713,7 @@ public class AssistClient implements ClientModInitializer {
                 chat("§c" + STATE.status());
             }
             case "step" -> {
+                MenuKeys.receive(msg);
                 long seq = msg.has("seq") && !msg.get("seq").isJsonNull() ? msg.get("seq").getAsLong() : -1;
                 int answered = reports.context(seq, reportedContext);
                 if (seq >= 0 && STATE.running() && lag.on()) {
@@ -1828,6 +1853,7 @@ public class AssistClient implements ClientModInitializer {
         on.addProperty("tab_fill", config.tabFill);
         on.addProperty("autocommand", config.autocommand);
         on.addProperty("goto", config.gotoButton);
+        config.menuSwitches.forEach(on::addProperty);
         o.add("helpers_on", on);
         o.addProperty("sign_mode", config.supersign ? "supersign" : config.signMode());
         JsonObject keys = new JsonObject();
@@ -2003,6 +2029,7 @@ public class AssistClient implements ClientModInitializer {
         if (!Location.skyBlock()) return false;
         if (GameUtil.currentScreen() != null
                 && GameUtil.currentScreen().getFocused() instanceof EditBox) return false;
+        if (GameUtil.currentScreen() instanceof AbstractContainerScreen<?> menu && MenuKeys.press(menu, event)) return true;
         if (unlockKey != null && unlockKey.matches(event)
                 && GameUtil.currentScreen() instanceof AbstractContainerScreen<?> menu && Locks.override(menu)) {
             return true;

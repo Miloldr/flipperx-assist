@@ -16,6 +16,7 @@
     "GotoClickMixin",
     "GotoMouseMixin",
     "ContainerKeyMixin",
+    "KeyboardActionMixin",
     "ContainerScreenMouseMixin",
     "AbstractContainerScreenAccessor",
     "SignEditScreenMixin",

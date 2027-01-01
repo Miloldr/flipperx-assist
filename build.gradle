@@ -142,6 +142,13 @@ tasks.register('lockCheck', JavaExec) {
 }
 tasks.named('check') { dependsOn 'lockCheck' }
 
+tasks.register('keysCheck', JavaExec) {
+    dependsOn checkClasses
+    classpath = sourceSets.check.runtimeClasspath
+    mainClass = 'com.flipperx.assist.game.KeysCheck'
+}
+tasks.named('check') { dependsOn 'keysCheck' }
+
 tasks.register('gridCheck', JavaExec) {
     dependsOn checkClasses
     classpath = sourceSets.check.runtimeClasspath

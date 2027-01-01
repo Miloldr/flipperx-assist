@@ -1,5 +1,6 @@
 package com.flipperx.assist.ui;
 
+import com.flipperx.assist.game.MenuKeys;
 import com.flipperx.assist.net.Hosts;
 
 import com.google.gson.JsonElement;
@@ -126,6 +127,7 @@ public final class Style {
         tabs = own.isEmpty() ? TABS : List.copyOf(own);
         panel = order.isEmpty() ? PANEL : order;
         help = words(msg.get("help"));
+        MenuKeys.specs(msg.get("keys"));
         Hosts.home(text(msg.get("site")));
         Scene.again();
     }

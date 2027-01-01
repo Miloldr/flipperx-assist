@@ -5,6 +5,7 @@ import com.flipperx.assist.config.ModConfig;
 import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.game.ScreenReader;
+import com.flipperx.assist.game.MenuKeys;
 import com.flipperx.assist.hud.AssistHud;
 import com.flipperx.assist.hud.SlotHighlight;
 import com.flipperx.assist.hud.SlotHighlight.Look;
@@ -498,8 +499,14 @@ public final class SettingsScreen extends Screen {
                 }
                 continue;
             }
-            Item i = id.startsWith("key.") ? keyItem(id.substring(4)) : localItem(id);
+            Item i = id.startsWith("switch.") ? switchItem(id.substring(7)) : !id.startsWith("key.") ? localItem(id)
+                    : menuKey(id.substring(4)) != null ? menuKeyItem(menuKey(id.substring(4))) : keyItem(id.substring(4));
             if (i != null) out.add(i);
+        }
+        if ("helpers".equals(tab.id())) {
+            for (MenuKeys.Toggle t : MenuKeys.toggles()) if (!listed("switch." + t.id())) add(out, switchItem(t.id()));
+        } else if ("controls".equals(tab.id())) {
+            for (MenuKeys.Key k : MenuKeys.keys()) if (!listed("key." + k.id())) add(out, menuKeyItem(k));
         }
         if (noteShown && helpersNote() != null && (has("access") || setup())) {
             Item note = new Item("note", helpersNote(), "", "warn", null);
@@ -615,6 +622,44 @@ public final class SettingsScreen extends Screen {
         return help.isEmpty() ? out : out.help(help);
     }
 
+    private static void add(List<Item> out, Item item) {
+        if (item != null) out.add(item);
+    }
+
+    private static boolean listed(String row) {
+        return Style.tabs().stream().anyMatch(t -> t.rows().contains(row));
+    }
+
+    private static MenuKeys.Key menuKey(String id) {
+        for (MenuKeys.Key k : MenuKeys.keys()) if (k.id().equals(id)) return k;
+        return null;
+    }
+
+    private Item switchItem(String id) {
+        for (MenuKeys.Toggle t : MenuKeys.toggles()) {
+            if (!t.id().equals(id) || !MenuKeys.shown(id)) continue;
+            Item i = helperItem(id, t.label(), MenuKeys.switched(id));
+            String help = MenuKeys.filled(t.help());
+            return help.isEmpty() ? i : i.help(help);
+        }
+        return null;
+    }
+
+    private Item menuKeyItem(MenuKeys.Key key) {
+        if (!MenuKeys.shown(key.toggle())) return null;
+        boolean waiting = key.id().equals(capturing);
+        String name = MenuKeys.name(key.id());
+        Item i = new Item(key.id(), Style.text("row.key." + key.id(), key.label()), waiting ? "Press a key" : name.isEmpty() ? "None" : name,
+                name.isEmpty() && !waiting ? "dim" : "text", step -> {
+            setFocused(null);
+            if (step < 0) MenuKeys.bind(key.id(), null);
+            capturing = step < 0 ? null : key.id();
+        });
+        i.main = waiting;
+        return i.help(capturing != null ? "Esc cancels, Backspace clears." : !key.help().isEmpty() ? key.help()
+                : "Click to change a key. Right click clears it.");
+    }
+
     private static KeyMapping keyFor(String which) {
         AssistClient client = AssistClient.get();
         return client == null || which == null ? null : client.key(which);
@@ -662,6 +707,13 @@ public final class SettingsScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (menuKey(capturing) != null) {
+            int pressed = event.key();
+            if (pressed != Compat.KEY_ESCAPE) MenuKeys.bind(capturing,
+                    pressed == Compat.KEY_BACKSPACE || pressed == Compat.KEY_DELETE ? null : InputConstants.getKey(event));
+            capturing = null;
+            return true;
+        }
         KeyMapping key = keyFor(capturing);
         if (key == null) {
             if (event.hasControlDown() && event.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_TAB) {
@@ -771,7 +823,8 @@ public final class SettingsScreen extends Screen {
             case "autocommand" -> assist.setAutocommand(on);
             case "goto" -> assist.setGoto(on, this);
             case "misclick" -> assist.setMisclick(on);
-            default -> assist.tabFill(on);
+            case "tab_fill" -> assist.tabFill(on);
+            default -> assist.setMenuSwitch(helper, on);
         }
     }
 
@@ -855,6 +908,8 @@ public final class SettingsScreen extends Screen {
             cfg.supersign = defaults.supersign;
             cfg.autocommand = false;
             cfg.gotoButton = false;
+            List<String> hadSwitches = cfg.menuSwitches.entrySet().stream().filter(e -> e.getValue()).map(Map.Entry::getKey).toList();
+            cfg.menuSwitches.clear();
             cfg.blockMisclicks = defaults.blockMisclicks;
             cfg.save();
             AssistClient assist = AssistClient.get();
@@ -862,11 +917,13 @@ public final class SettingsScreen extends Screen {
             if (assist != null && !hadSign.equals(cfg.supersign ? "supersign" : cfg.signMode())) assist.helperChanged("autosign", assist.signHelperOn());
             if (assist != null && hadCommand) assist.helperChanged("autocommand", false);
             if (assist != null && hadGoto) assist.helperChanged("goto", false);
+            if (assist != null) hadSwitches.forEach(id -> assist.helperChanged(id, false));
             if (assist != null && hadMisclick != cfg.blockMisclicks) assist.helperChanged("misclick", cfg.blockMisclicks);
             if (cfg.npcRoute != defaults.npcRoute) setNpcRoute(defaults.npcRoute);
             return;
         }
         capturing = null;
+        MenuKeys.defaults();
         boolean keysChanged = false;
         for (String[] k : KEYS) {
             KeyMapping key = keyFor(k[0]);

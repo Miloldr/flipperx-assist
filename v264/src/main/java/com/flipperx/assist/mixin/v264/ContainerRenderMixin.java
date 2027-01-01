@@ -2,6 +2,7 @@ package com.flipperx.assist.mixin.v264;
 
 import com.flipperx.assist.AssistClient;
 import com.flipperx.assist.game.GotoButton;
+import com.flipperx.assist.game.MenuKeys;
 import com.flipperx.assist.hud.MenuOverlay;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -16,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ContainerRenderMixin {
     @Inject(method = "extractRenderState", at = @At("HEAD"))
     private void bzassist$gotoTooltip(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        if (MenuKeys.tooltip(graphics, (AbstractContainerScreen<?>) (Object) this, graphics.mouseX(), graphics.mouseY())) return;
         AssistClient client = AssistClient.get();
         if (client == null || !client.gotoOn()) return;
         GotoButton.tooltip(graphics, (AbstractContainerScreen<?>) (Object) this, graphics.mouseX(), graphics.mouseY(), true);

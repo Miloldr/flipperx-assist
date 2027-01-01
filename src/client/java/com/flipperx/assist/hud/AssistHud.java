@@ -9,6 +9,7 @@ import com.flipperx.assist.game.Compat;
 import com.flipperx.assist.game.GameUtil;
 import com.flipperx.assist.game.Location;
 import com.flipperx.assist.game.Misclick;
+import com.flipperx.assist.game.MenuKeys;
 import com.flipperx.assist.mixin.AbstractContainerScreenAccessor;
 import com.flipperx.assist.ui.Draw;
 import com.flipperx.assist.ui.Style;
@@ -139,16 +140,19 @@ public final class AssistHud {
         Font font = mc.font;
         Step step = shown(state);
         long dimSince = running && step != SLOW ? state.dimSince() : 0;
-        float stepAlpha = GhostGrid.line().isEmpty() ? stepAlpha(dimSince, now) : 1f;
+        float stepAlpha = 1f;
 
         AssistClient client = AssistClient.get();
         boolean menu = GameUtil.shownScreen() instanceof AbstractContainerScreen<?>
                 || GameUtil.shownScreen() instanceof AbstractSignEditScreen;
         AssistState.Hand hand = running && !menu ? inHand(step) : AssistState.Hand.NONE;
-        String guide = running && step != SLOW ? GhostGrid.line() : "";
+        String keys = running && step != SLOW
+                ? MenuKeys.line(GameUtil.shownScreen() instanceof AbstractContainerScreen<?> open ? open : null) : "";
+        String guide = !keys.isEmpty() ? keys : running && step != SLOW ? GhostGrid.line() : "";
         Head head = !hand.text().isEmpty() ? new Head(hand.text(), "", false)
                 : !guide.isEmpty() ? new Head(guide, "", true) : running ? head(step, menu, client == null ? null : client.autocommandKey())
                 : new Head("FlipperX", "", false);
+        if (guide.isEmpty()) stepAlpha = stepAlpha(dimSince, now);
         boolean icon = head.icon() && step.itemId() != null;
         float titled = Style.share("panel_title"), noted = Style.share("panel_note"), iconic = Style.share("panel_icon");
         int row = row(titled), noteRow = row(noted), top = Style.size("panel_top");
@@ -165,7 +169,7 @@ public final class AssistHud {
         if (!head.aside().isEmpty() && !asideFits) add(notes, font, head.aside(), notesIn, "dim", true, false);
         boolean blocked = running && state.showTarget() && !step.cue().blocked().isBlank() && Misclick.blocked(step);
         if (blocked) add(notes, font, step.cue().blocked(), notesIn, "bad", true, false);
-        else add(notes, font, !hand.text().isEmpty() ? hand.why() : !guide.isEmpty() ? GhostGrid.under()
+        else add(notes, font, !hand.text().isEmpty() ? hand.why() : !keys.isEmpty() ? MenuKeys.under() : !guide.isEmpty() ? GhostGrid.under()
                 : running ? step.hint() : state.status(), notesIn, "dim", true, false);
         add(notes, font, state.notice(), notesIn, "warn", false, true);
         var incident = state.incident();

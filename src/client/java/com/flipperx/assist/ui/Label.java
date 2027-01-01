@@ -40,6 +40,15 @@ public record Label(boolean show, String text, String color, int size, int alpha
                 edge, edgeAlpha, at, x, y);
     }
 
+    public Label put(String at, int x, int y) {
+        return new Label(show, text, color, size, alpha, font, bold, italic, underline, shadow, back, backAlpha, padX, padY,
+                edge, edgeAlpha, at, x, y);
+    }
+
+    public int width(Font f, Map<String, String> values) {
+        return (int) Math.ceil((f.width(styled(filled(values))) - 1) * size / 100f) + padX * 2;
+    }
+
     public Label with(JsonObject o) {
         if (o == null) return this;
         return new Label(num(o, "show", show ? 1 : 0) == 1, str(o, "text", text), str(o, "color", color), num(o, "size", size),

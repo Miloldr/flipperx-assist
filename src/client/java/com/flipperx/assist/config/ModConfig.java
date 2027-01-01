@@ -32,6 +32,8 @@ public final class ModConfig {
     public String signHelper;
     public boolean supersign = true;
     public boolean gotoButton = false;
+    public Map<String, Boolean> menuSwitches = new HashMap<>();
+    public Map<String, String> menuKeys = new HashMap<>();
     public boolean blockMisclicks = true;
     public boolean tabFill = true;
     public int tabFills = 0;

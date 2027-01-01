@@ -1,8 +1,8 @@
 {
-  "key.bzassist.start": "Start Bazaar Assist",
-  "key.bzassist.stop": "Stop Bazaar Assist",
+  "key.bzassist.start": "Start FlipperX",
+  "key.bzassist.stop": "Stop FlipperX",
   "key.bzassist.command": "Send the command on the panel",
   "key.bzassist.passive": "Set up or check in on passive",
   "key.bzassist.unlock": "Override a lock",
-  "key.category.bzassist.general": "Bazaar Assist"
+  "key.category.bzassist.general": "FlipperX"
 }

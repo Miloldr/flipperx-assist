@@ -212,7 +212,7 @@ public final class Locks {
         if (state.running() && state.current() && step.isClick() && step.takes(slot.index)) return false;
         String key = AssistClient.get() == null ? "the unlock key" : AssistClient.get().unlockKeyName();
         String text = !h.rule().blocked().isEmpty() ? h.rule().blocked()
-                : current.blocked().isEmpty() ? "Locked by Bazaar Assist. Press {key} to override." : current.blocked();
+                : current.blocked().isEmpty() ? "Locked by FlipperX. Press {key} to override." : current.blocked();
         state.notice(text.replace("{key}", key), 3000);
         return true;
     }

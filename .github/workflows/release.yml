@@ -29,5 +29,5 @@ jobs:
             echo "v$version is already released"
           else
             gh release create "v$version" "build/libs/bzassist-$version.jar" \
-              --title "Bazaar Assist $version" --target "$GITHUB_SHA" --generate-notes
+              --title "FlipperX $version" --target "$GITHUB_SHA" --generate-notes
           fi

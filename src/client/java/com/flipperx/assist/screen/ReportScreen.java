@@ -40,7 +40,7 @@ public final class ReportScreen extends Screen {
         super(Component.literal(switch (report.kind()) {
             case SESSION -> "Session summary";
             case PASSIVE -> "Passive check in";
-            case PAGE -> "Bazaar Assist";
+            case PAGE -> "FlipperX";
         }));
         r = report;
         reminder = report.reminder();

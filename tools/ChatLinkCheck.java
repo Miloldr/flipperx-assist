@@ -62,7 +62,7 @@ public class ChatLinkCheck {
         }
 
         System.out.println("the prefix:");
-        eq("names the product", message.getString().startsWith("[Bazaar Assist] "), true);
+        eq("names the product", message.getString().startsWith("[FlipperX] "), true);
 
         System.out.println("buttons run the client command:");
         Component button = Chat.button("[stop these reminders]", "/assist reminders off");

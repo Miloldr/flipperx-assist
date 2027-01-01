@@ -20,7 +20,7 @@ import net.minecraft.network.chat.Style;
 import java.net.URI;
 
 public final class Chat {
-    public static final String NAME = "Bazaar Assist";
+    public static final String NAME = "FlipperX";
 
     private Chat() {}
 

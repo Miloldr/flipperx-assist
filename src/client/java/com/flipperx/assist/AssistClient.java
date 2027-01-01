@@ -588,7 +588,7 @@ public class AssistClient implements ClientModInitializer {
         notedVersion = true;
         String now = VersionCheck.current();
         if (Updater.failure() != null) {
-            chat(Component.literal("Bazaar Assist failed to update automatically, ")
+            chat(Component.literal("FlipperX failed to update automatically, ")
                     .append(Chat.link("[download]", VersionCheck.page()))
                     .append(" and replace the old mod manually."));
         } else if (Updater.lateVersion() != null) {

@@ -345,7 +345,7 @@ public final class Updater {
             throw new UpdateException("the server sent a version this mod cannot use");
         }
         if (!version.equals(modVersion(new ByteArrayInputStream(jar)))) {
-            throw new UpdateException("the file is not Bazaar Assist " + version);
+            throw new UpdateException("the file is not FlipperX " + version);
         }
     }
 

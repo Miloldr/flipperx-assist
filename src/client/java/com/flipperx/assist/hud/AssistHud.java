@@ -148,7 +148,7 @@ public final class AssistHud {
         String guide = running && step != SLOW ? GhostGrid.line() : "";
         Head head = !hand.text().isEmpty() ? new Head(hand.text(), "", false)
                 : !guide.isEmpty() ? new Head(guide, "", true) : running ? head(step, menu, client == null ? null : client.autocommandKey())
-                : new Head("Bazaar Assist", "", false);
+                : new Head("FlipperX", "", false);
         boolean icon = head.icon() && step.itemId() != null;
         float titled = Style.share("panel_title"), noted = Style.share("panel_note"), iconic = Style.share("panel_icon");
         int row = row(titled), noteRow = row(noted), top = Style.size("panel_top");

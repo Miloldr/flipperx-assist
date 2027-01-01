@@ -116,7 +116,7 @@ public final class SettingsScreen extends Screen {
     private String capturing;
 
     public SettingsScreen() {
-        super(Component.literal("Bazaar Assist settings"));
+        super(Component.literal("FlipperX settings"));
     }
 
     public static SettingsScreen access() {

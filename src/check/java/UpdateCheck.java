@@ -65,7 +65,7 @@ public class UpdateCheck {
         VersionCheck.Release release = VersionCheck.parse(
                 "{\"version\":\"0.1.16\",\"url\":\"https://flipperx.digital/assistmod\",\"download\":\"/public/assistmod\","
                         + "\"sha256\":\"ab\",\"size\":10}");
-        check(release.download().toString().equals("https://api.bazaarassist.com/public/assistmod"),
+        check(release.download().toString().equals("https://api.flipperx.digital/public/assistmod"),
                 "Download path did not resolve against the API host: " + release.download());
         check(release.installable(), "A full answer was not installable");
         check(VersionCheck.parse("{\"version\":\"0.1.16\",\"download\":\"https://example.com/x.jar\",\"sha256\":\"ab\"}")

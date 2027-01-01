@@ -26,11 +26,11 @@ public final class Hosts {
     }
 
     public static String api(String path) {
-        return DEV ? "http://127.0.0.1:8000" + path : "https://api." + SITE + path;
+        return DEV ? "http://127.0.0.1:8000" + path : "https://api." + OLD_SITE + path;
     }
 
-    public static URI socket(boolean old) {
-        return URI.create(DEV ? "ws://127.0.0.1:8000/ws/assist" : "wss://bot." + (old ? OLD_SITE : SITE) + "/ws/assist");
+    public static URI socket(boolean backup) {
+        return URI.create(DEV ? "ws://127.0.0.1:8000/ws/assist" : "wss://bot." + (backup ? SITE : OLD_SITE) + "/ws/assist");
     }
 
     public static boolean login(URI uri) {

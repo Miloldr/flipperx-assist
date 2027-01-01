@@ -31,11 +31,13 @@ public class LookCheck {
                 && !Hosts.login(Hosts.parse("https://bazaarassist.com/other")), "Only the link page signs in");
         check(!Hosts.picture(Hosts.parse("https://evil.net/a.png"))
                 && Hosts.picture(Hosts.parse("https://api.bazaarassist.com/assist/icons/A.png?v=1")), "Pictures come from the API");
-        for (String c : new String[]{"bz Enchanted Raw Fish", "warp forge", "managebazaarorders", "viewauction 1", "ahs Hyperion"})
+        for (String c : new String[]{"bz Enchanted Raw Fish", "warp forge", "managebazaarorders", "viewauction 1", "ahs Hyperion",
+                "trades", "gfs ENCHANTED_COAL 64", "somethingnew"})
             check(Commands.sends(c), "Sends /" + c);
         for (String c : new String[]{"pay Someone 1b", "trade Someone", "coopadd Someone", "msg Someone hi", "p join x", "", "bz\nop",
+                "PAY Someone 1b", "minecraft:msg Someone hi", " pay Someone 1b", "minecraft:",
                 "flipperx start", "assist start"}) check(!Commands.sends(c), "Does not send /" + c);
-        check(Commands.clicks("/assist coop") && Commands.clicks("/flipperx coop") && Commands.clicks("/bz x") && !Commands.clicks("/pay x 1"), "Chat buttons follow the same list");
+        check(Commands.clicks("/assist coop") && Commands.clicks("/flipperx coop") && Commands.clicks("/bz x") && !Commands.clicks("/pay x 1"), "Chat buttons follow the same rule");
 
         Style.apply(json("""
                 {"colors":{"good":"#00AA00","bad":"red","nope":"#123456"},

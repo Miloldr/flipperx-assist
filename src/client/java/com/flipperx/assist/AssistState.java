@@ -194,6 +194,11 @@ public final class AssistState {
             return false;
         }
 
+        public boolean exact() {
+            for (Spot s : spots) if (s.click() && s.slot() == slot) return true;
+            return false;
+        }
+
         public boolean cooling(long now) {
             return now < coolEnd;
         }

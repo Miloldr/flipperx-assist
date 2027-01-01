@@ -46,9 +46,10 @@ public final class MenuOverlay {
         }
         if (!guided && Location.skyBlock() && state.running() && step.isClick() && step.slot() >= 0) {
             List<Slot> targets = new ArrayList<>();
-            if (state.stillLit(step.slot())) targets.addAll(Misclick.targets(self, step.slot()));
+            boolean exact = step.exact();
+            if (!exact && state.stillLit(step.slot())) targets.addAll(Misclick.targets(self, step.slot()));
             for (Slot slot : self.getMenu().slots)
-                if (slot.index != step.slot() && state.stillLit(slot.index)) targets.add(slot);
+                if ((exact || slot.index != step.slot()) && state.stillLit(slot.index)) targets.add(slot);
             if (!targets.isEmpty()) {
                 Slot own = targets.stream().filter(s -> s.index == step.slot()).findFirst().orElse(targets.get(0));
                 List<int[]> at = new ArrayList<>();

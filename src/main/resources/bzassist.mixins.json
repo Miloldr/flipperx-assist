@@ -37,7 +37,10 @@
     "BtrBzMixin",
     "BtrBzNotifyMixin",
     "BtrBzHighlightMixin",
-    "BtrBzTooltipMixin"
+    "BtrBzTooltipMixin",
+    "RarityOffMixin",
+    "RarityDrawMixin",
+    "RarityStaticMixin"
   ],
   "injectors": {
     "defaultRequire": 1
